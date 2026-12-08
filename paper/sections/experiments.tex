@@ -20,9 +20,86 @@ attributable to fewer simulation runs.
 \subsection{Results}
 \label{sec:results}
 
-Table~\ref{tab:results} reports the test-set results of the baseline and of
-each refinement, as mean $\pm$ std over $100$ simulation runs. Every refinement
+Table~\ref{tab:results} reports the test-set results of the baseline, of
+each refinement on its own, and of their combination
+(Section~\ref{sec:combined}), as mean $\pm$ std over $100$ simulation runs. Every refinement
 improves Recall-AUC over the baseline (by $1.19$ to $1.81$ percentage points),
 and the largest gains appear at the smallest sending fraction: at 5\% the
 improvement in recall ranges from $8.42$ to $13.39$ percentage points, while by
 35\% it is below $0.6$ percentage points for all variants.
+
+\subsection{Combined Model}
+\label{sec:combined}
+
+The refinements above were evaluated one at a time, each on top of the original
+model. They are, however, designed to compose: $f_j(t)$ of
+Eq.~\eqref{eq:f-neg} can replace $f_j(t)$ in Eq.~\eqref{eq:score} or in
+$\pi_j(t)$ of Eq.~\eqref{eq:pi}, and the refinements of
+Sections~\ref{sec:forward-f}--\ref{sec:variance-p} enter the factored score
+unchanged (Section~\ref{sec:factored-score}). We therefore also evaluate them
+jointly. For each refinement the search space contains both its proposed and
+its original definition, and the hyperparameters of all components are tuned
+together by grid search, following the protocol of
+Section~\ref{sec:methodology}: the configuration maximizing validation-set
+Recall-AUC is selected and then evaluated on the test set over $100$ simulation
+runs.
+
+\paragraph{Selected configuration.}
+The search retains four of the five refinements and keeps the original
+mean-based $p_j$ of Eq.~\eqref{eq:phi-p-f} rather than the variance-based
+definition of Eq.~\eqref{eq:p-variance}. The selected values are listed in
+Table~\ref{tab:combined-config}. Together they describe the following model:
+$\phi_j$ is recency-weighted with $h=0.1$; $f_j(t)$ is the two-SAE logit blend
+of Eq.~\eqref{eq:f-neg} with temperature $\gamma=0.3$ and a small weight
+$1-\lambda=0.05$ on the negative channel; and the arm score is the factored
+score of Eq.~\eqref{eq:s-factored} with $\beta$ decaying log-linearly from
+$0.2$ to $0.1$ and $\alpha$ following the hyperbolic schedule with
+$\kappa=0.001$.
+
+\input{tables/tab_combined.tex}
+
+\paragraph{Results.}
+The combined model reaches a Recall-AUC of $0.9134 \pm 0.0105$, against
+$0.8914 \pm 0.0118$ for the baseline, a gain of $2.19$ percentage points
+(Table~\ref{tab:results}), roughly twice the run-to-run standard deviation.
+The worst of the $100$ combined runs ($0.8951$) is above the baseline mean,
+whereas the baseline's best run ($0.9107$) is below the combined mean. As with
+the individual refinements, the benefit is concentrated at small sending
+fractions: recall improves by $15.11$ percentage points at 5\% ($0.3588
+\to 0.5099$), by $3.71$ at 15\%, by $1.38$ at 25\%, and by $0.53$ at 35\%.
+At 50\% and 75\%, where the baseline is already close to saturation, the
+differences shrink to $0.10$ ($0.9745 \to 0.9755$) and $0.14$
+($0.9879 \to 0.9893$) percentage points, both well within one standard
+deviation. The combination also makes the early-stage outcome more stable: the
+standard deviation of Recall@5\% falls from $0.0782$ for the baseline to
+$0.0288$, lower than for any single refinement ($0.0388$ to $0.0472$).
+
+\paragraph{Comparison with the individual refinements.}
+The gains do not add up. The individual refinements improve Recall-AUC by $1.19$
+to $1.81$ percentage points, and the combination improves on the best of them
+(negative feedback, $0.9095$) by only about $0.4$ points. At 25\% and 35\% the
+combined model is in fact marginally below the forward-pass refinement alone
+($0.9374$ vs.\ $0.9380$ and $0.9646$ vs.\ $0.9651$), a difference far smaller
+than the standard deviations. This suggests that the refinements largely
+address the same weakness, namely the cold-start phase in which few opens have
+been observed, so that a second or third refinement has less left to correct.
+The clearest benefit of combining is therefore at 5\% and 15\%, where it
+exceeds every individual refinement.
+
+\paragraph{Role of the individual components.}
+Two features of the selected configuration are worth noting. First, the search
+did not prefer the variance-based $p_j$. In the factored score,
+$u_j(t) = 1 - \beta(t)\,(1-p_j)$ lies in $[1-\beta(t),\,1]$, and with
+$\beta \le 0.2$ the influence score can change $s_j(t)$ by at most $20\%$.
+The choice between two definitions of $p_j$ thus has limited room to matter in
+this configuration, which may explain why the original definition suffices;
+we have not isolated this effect with a dedicated ablation. Second, the
+hyperbolic schedule with $\kappa=0.001$ hands control from the historic rate
+to $f_j(t)$ almost immediately: $\alpha=0.5$ once $0.1\%$ of recipients have
+opened, $\alpha\approx0.09$ at $1\%$ and $\alpha\approx0.01$ at the overall
+open rate of $9.1\%$. The historic rate $\phi_j$ thus mainly shapes the very
+first batches. The values $\gamma=0.3<1$ and $1-\lambda=0.05$ agree with the
+motivation given in Sections~\ref{sec:forward-f} and
+\ref{sec:negative-feedback}: the confidence of the SAE on partially observed
+states is tempered, and the denser and weaker negative channel receives a
+small weight.

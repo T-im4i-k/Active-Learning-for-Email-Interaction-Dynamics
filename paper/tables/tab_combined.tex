@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{Hyperparameters selected by the joint grid search for the combined
+model (equations: $h$ in Eq.~\ref{eq:omega}, $\gamma$ and $\lambda$ in
+Eq.~\ref{eq:f-neg}, $\beta_0,\beta_1$ in Eq.~\ref{eq:beta-loglinear},
+$\kappa$ in Eq.~\ref{eq:alpha-hyperbolic}).}
+\label{tab:combined-config}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Component & Parameter & Value \\
+\midrule
+Recency $\phi_j$ & half-life $h$ & $0.1$ \\
+Forward-pass $f_j(t)$ & logit scale $\gamma$ & $0.3$ \\
+Negative feedback & blend weight $\lambda$ & $0.95$ \\
+Influence $p_j$ & definition & mean-based \\
+Factored score & $\beta_0,\ \beta_1$ & $0.2,\ 0.1$ \\
+ & $\kappa$ & $0.001$ \\
+Thompson Sampling & modifier $G$ & $10^{4}$ \\
+\midrule
+SAE training & bottleneck $d$ & $20$ \\
+ & learning rate & $0.005$ \\
+ & epochs / batch size & $40$ / $16$ \\
+ & weight decay / dropout & $0.01$ / $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
