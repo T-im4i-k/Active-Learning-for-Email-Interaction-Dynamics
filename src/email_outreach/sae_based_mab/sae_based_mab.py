@@ -219,21 +219,25 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
     def p_score(self) -> torch.Tensor:
         batch_size = 256
         input_dim = self._train.num_users
+        if input_dim == 1:
+            # There are no other recipients to influence.
+            return torch.zeros(1)
 
         all_averages = []
         all_variances = []
 
         for start in range(0, input_dim, batch_size):
             end = min(start + batch_size, input_dim)
+            rows = torch.arange(end - start)
+            recipients = torch.arange(start, end)
             users = torch.zeros(end - start, input_dim)
-            for i in range(start, end):
-                users[i - start, i] = 1
-            no_self_users = self.autoencoder.predict(users)
-            for i in range(start, end):
-                no_self_users[i - start, i] = 0
+            users[rows, recipients] = 1
+            predictions = self.autoencoder.predict(users)
 
-            averages = no_self_users.mean(dim=1)
-            variances = no_self_users.var(dim=1)
+            # Move the last value into the self slot, then drop the last column.
+            # This keeps exactly m-1 values per row without a full-size mask.
+            predictions[rows, recipients] = predictions[rows, -1]
+            variances, averages = torch.var_mean(predictions[:, :-1], dim=1, correction=0)
 
             all_averages.append(averages)
             all_variances.append(variances)

@@ -80,6 +80,24 @@ class LinearCoefScheduler(InterpolatingCoefScheduler):
         ratio: float = self._ratio(args.batch)
         return self.left_bound * (1 - ratio) + self.right_bound * ratio
 
+@dataclass(frozen=True, slots=True)
+class LinearBetaScheduler(AbstractCoefScheduler):
+    """Decay from beta0 at the first batch to zero at the final ranking."""
+
+    beta0: float
+    num_splits: int
+
+    def __post_init__(self):
+        if not 0 <= self.beta0 <= 1:
+            raise ValueError("beta0 must be in [0, 1]")
+        if self.num_splits < 1:
+            raise ValueError("num_splits must be positive")
+
+    def __call__(self, args: CoefSchedulerArgs) -> float:
+        if not 0 <= args.batch <= self.num_splits:
+            raise ValueError("batch must be in [0, num_splits]")
+        return self.beta0 * (1 - args.batch / self.num_splits)
+
 
 class AbstractSchedulerFactory(ABC):
     @classmethod
@@ -129,6 +147,9 @@ class BetaSchedulerFactory(AbstractSchedulerFactory):
 
         beta_params: dict = s_params["beta_params"]
         scheduler_type: str = beta_params["type"].lower()
+
+        if scheduler_type == "linear_decay":
+            return LinearBetaScheduler(beta_params["beta0"], config["num_splits"])
 
         normal_batch_size = config["sent_by_T"] / config["num_splits"]
         batch_sizes: Sequence[float] = [normal_batch_size] * config["num_splits"] + [
