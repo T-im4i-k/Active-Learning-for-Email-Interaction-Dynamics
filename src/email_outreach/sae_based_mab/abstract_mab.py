@@ -34,7 +34,7 @@ class AbstractContextualModel(ABC):
         self._val = None
 
     @abstractmethod
-    def fit(self, train: AutoencoderDataset, val: AutoencoderDataset) -> None:
+    def fit(self, train: AutoencoderDataset, val: AutoencoderDataset | None = None) -> None:
         self._train = train
         self._val = val
 
@@ -108,7 +108,9 @@ class AbstractContextualModel(ABC):
         )
         train, test = datasets[0], datasets[1]
         model = cls(config=config)
-        model.fit(train, test)
+        # Refit on all prior campaigns for the configured number of epochs.
+        # The held-out campaign must never determine when training stops.
+        model.fit(train)
         metrics: list[ContextualBanditMetrics] = model.predict(test)
 
         current_folder = experiments_folder / (

@@ -42,7 +42,6 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
         self._template_weight: AbstractTemplateWeight | None = None
 
         self.calculated_metrics: list[ContextualBanditMetrics] = []
-        self.sent_at_stage: dict[int, int] = {}
         self.user_mask: list[np.ndarray] = []
 
         self._naive_f_partial: torch.Tensor | None = None
@@ -59,7 +58,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
     def fit(
         self,
         train: AutoencoderDataset,
-        val: AutoencoderDataset,
+        val: AutoencoderDataset | None = None,
     ) -> None:
 
         # save_train_X(train)
@@ -93,7 +92,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
 
             self._negative_autoencoder.fit(
                 NegativeAutoencoderDataset(train, noise=self.config.noise, legacy=self.config.legacy_sae),
-                val=NegativeAutoencoderDataset(val),
+                val=NegativeAutoencoderDataset(val) if val is not None else None,
                 epochs=self.config.epochs,
                 lr=self.config.lr,
                 batch_size=self.config.batch_size,
@@ -106,7 +105,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
 
         self.autoencoder.fit(
             PositiveAutoencoderDataset(train, noise=self.config.noise, legacy=self.config.legacy_sae),
-            val=PositiveAutoencoderDataset(val),
+            val=PositiveAutoencoderDataset(val) if val is not None else None,
             epochs=self.config.epochs,
             lr=self.config.lr,
             batch_size=self.config.batch_size,
@@ -126,6 +125,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
         all_metrics: list[ContextualBanditMetrics] = []
 
         for mailshot_index, mailshot_id in enumerate(data.mailshot_ids):
+            sent_at_stage: dict[int, int] = {}
             already_sent: list[int] = []
             already_scored: list[float] = []
             opened: torch.tensor = torch.zeros(self._train.num_users)
@@ -152,12 +152,12 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
                 )
                 already_sent.extend(predicted_batch)
                 already_scored.extend(predicted_scores)
-                self.sent_at_stage.update({user: batch_i for user in predicted_batch})
+                sent_at_stage.update({user: batch_i for user in predicted_batch})
                 opens_from_batch: set[int] = set(
                     self.update_opens(
                         data,
                         mailshot_id,
-                        self.sent_at_stage,
+                        sent_at_stage,
                         int(self.config.T / self.config.num_splits),
                     )
                 )
@@ -181,7 +181,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
             for m in metrics:
                 m.stage = self.config.num_splits
 
-            for user, stage in self.sent_at_stage.items():
+            for user, stage in sent_at_stage.items():
                 metrics[user].stage = stage
             for user, score in zip(already_sent, already_scored):
                 metrics[user].prediction = score

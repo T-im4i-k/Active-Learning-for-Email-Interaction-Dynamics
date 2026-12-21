@@ -16,23 +16,6 @@ from email_outreach.utils.common_utils import set_seed
 logger = logging.getLogger(__name__)
 
 
-class EarlyStopper:
-    def __init__(self, patience=5, min_delta=0.0):
-        self.patience = patience
-        self.min_delta = min_delta
-        self.best = float("inf")
-        self.counter = 0
-
-    def __call__(self, metric):
-        """Returns True when training should stop."""
-        if metric < self.best - self.min_delta:
-            self.best = metric
-            self.counter = 0
-        else:
-            self.counter += 1
-        return self.counter >= self.patience
-
-
 class ShallowAutoencoder(nn.Module):
     def __init__(self, n: int, d: int, dropout_p=0.0, legacy: bool = True):
         super().__init__()
@@ -91,7 +74,7 @@ class ShallowAutoencoder(nn.Module):
     def fit(
         self,
         train: Dataset,
-        val: Dataset,
+        val: Dataset | None,
         epochs,
         lr,
         batch_size,
@@ -99,12 +82,10 @@ class ShallowAutoencoder(nn.Module):
         positive_weight,
     ):
         train_loader = DataLoader(train, batch_size=batch_size, shuffle=True)
-        val_loader = DataLoader(val, batch_size=batch_size, shuffle=False)
+        val_loader = DataLoader(val, batch_size=batch_size) if val is not None else None
         optimizer = optim.AdamW(self.parameters(), lr=lr, weight_decay=weight_decay)
         scheduler = optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.97)
         criterion = nn.BCELoss(reduction="none")
-
-        stop = EarlyStopper(patience=4)
 
         self.training_metrics = {"train_loss": [], "val_loss": []}
 
@@ -132,9 +113,12 @@ class ShallowAutoencoder(nn.Module):
             scheduler.step()
 
             train_loss = epoch_loss / max(epoch_count, 1)
-            val_loss = self._evaluate(val_loader, positive_weight, criterion)
-
             self.training_metrics["train_loss"].append(train_loss)
+            if val_loader is None:
+                logger.info("Epoch %d/%d - train_loss: %.6f", epoch, epochs, train_loss)
+                continue
+
+            val_loss = self._evaluate(val_loader, positive_weight, criterion)
             self.training_metrics["val_loss"].append(val_loss)
 
             logger.info(
@@ -149,10 +133,6 @@ class ShallowAutoencoder(nn.Module):
             print(
                 f"Epoch {epoch}/{epochs} - train_loss: {train_loss:.6f} - val_loss: {val_loss:.6f} - lr: {scheduler.get_last_lr()[0]:.2e}"
             )
-
-            should_stop: bool = stop(val_loss)
-            if not self.legacy and should_stop:
-                break
 
         return self.training_metrics
 
