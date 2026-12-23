@@ -1,7 +1,7 @@
 {
     "sender_id": 1,
     "model": "contextual_bandit",
-    "version": "model_3",
+    "version": "feedback_only",
     "split_sizes": [
         5,
         10
@@ -36,60 +36,12 @@
         "alpha_params": [
             {
                 "type": "constant",
-                "alpha": 0.05
-            },
-            {
-                "type": "constant",
                 "alpha": 0.1
-            },
-            {
-                "type": "constant",
-                "alpha": 0.2
-            },
-            {
-                "type": "adaptive",
-                "dumping": 0.001
-            },
-            {
-                "type": "adaptive",
-                "dumping": 0.005
-            },
-            {
-                "type": "adaptive",
-                "dumping": 0.01
-            },
-            {
-                "type": "adaptive",
-                "dumping": 0.03
             }
         ],
         "template_weight_params": [
             {
                 "type": "uniform"
-            },
-            {
-                "type": "exponential",
-                "half_life": 0.1
-            },
-            {
-                "type": "exponential",
-                "half_life": 0.2
-            },
-            {
-                "type": "exponential",
-                "half_life": 0.5
-            },
-            {
-                "type": "exponential",
-                "half_life": 1.0
-            },
-            {
-                "type": "exponential",
-                "half_life": 2.0
-            },
-            {
-                "type": "exponential",
-                "half_life": 4.0
             }
         ],
         "G": [
@@ -99,46 +51,6 @@
             {
                 "revised_s": false,
                 "beta_params": {}
-            },
-            {
-                "revised_s": true,
-                "beta_params": {
-                    "type": "geometric",
-                    "left_bound": 0.8,
-                    "right_bound": 0.3
-                }
-            },
-            {
-                "revised_s": true,
-                "beta_params": {
-                    "type": "geometric",
-                    "left_bound": 0.6,
-                    "right_bound": 0.4
-                }
-            },
-            {
-                "revised_s": true,
-                "beta_params": {
-                    "type": "geometric",
-                    "left_bound": 0.4,
-                    "right_bound": 0.01
-                }
-            },
-            {
-                "revised_s": true,
-                "beta_params": {
-                    "type": "geometric",
-                    "left_bound": 0.2,
-                    "right_bound": 0.1
-                }
-            },
-            {
-                "revised_s": true,
-                "beta_params": {
-                    "type": "geometric",
-                    "left_bound": 0.1,
-                    "right_bound": 0.005
-                }
             }
         ],
         "T": [
@@ -150,9 +62,6 @@
         "sent_by_T": [
             0.15
         ],
-        "sent_after_T": [
-            0.1
-        ],
         "dropout": [
             0.0,
             0.2,
@@ -161,18 +70,13 @@
         "noise": [
             0.0,
             0.2,
-            0.4
+            0.4,
+            0.6
         ],
         "p_type": [
-            "mean",
-            "var"
+            "mean"
         ],
         "negative_feedback_params": [
-            {
-                "double_sae": false,
-                "negative_feedback_ratio": 0.1,
-                "negative_weight": 0.1
-            },
             {
                 "double_sae": true,
                 "negative_feedback_ratio": 0.05,
@@ -235,10 +139,6 @@
             }
         ],
         "f_params": [
-            {
-                "naive_f": true,
-                "f_confidence": 1.0
-            },
             {
                 "naive_f": false,
                 "f_confidence": 0.1
