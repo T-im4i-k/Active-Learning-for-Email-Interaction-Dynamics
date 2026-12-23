@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{Candidate values for the proposed model. The channel loss
+weight $w_-$ applies during training, whereas $\rho$ applies when
+combining the two networks at inference.}
+\label{tab:search}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+Parameter & Candidate values \\
+\midrule
+Bottleneck dimension $d$ & $12,16,20$ \\
+Training epochs & $30,40,50$ \\
+Initial learning rate & $0.005,0.01,0.02$ \\
+Weight decay & $10^{-4},10^{-3},10^{-2}$ \\
+Hidden dropout & $0,0.2,0.4$ \\
+Input masking $\eta$ & $0,0.2,0.4,0.6$ \\
+Negative loss weight $w_-$ & $0.01,0.1,1,10$ \\
+\midrule
+Negative channel weight $\rho$ & $0.05,0.1,0.3$ \\
+Logit scale $\gamma$ & $0.1,0.2,0.3,0.5,0.7,1$ \\
+Half-life $h$ & $0.1,0.2,0.5,1,2,4$ \\
+Open fraction $\kappa$ & $0.001,0.005,0.01,0.03$ \\
+Initial weight $\beta_0$ & $0.1,0.2,0.4,0.6,0.8$ \\
+\bottomrule
+\end{tabular*}
+\end{table}

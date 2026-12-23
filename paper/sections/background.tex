@@ -1,0 +1,140 @@
+\section{Problem formulation and background}
+\label{sec:background}
+
+\subsection{Active email outreach}
+
+We consider a single sender with a history of $n$ campaigns and $m$
+recipients. Each campaign corresponds to one email template. Let
+$S,X\in\{0,1\}^{n\times m}$ record sends and opens in chronological
+order. Entry $S_{ij}=1$ indicates that campaign $i$ was sent to
+recipient $j$, and $X_{ij}=1$ indicates a recorded open. Thus
+$X_{ij}\leq S_{ij}$. A recipient may appear in only a subset of the
+historical campaigns.
+
+For a new campaign, let $\mathcal C\subseteq\{1,\ldots,m\}$ be the
+eligible audience and $N=|\mathcal C|$. No responses to this campaign
+are available initially. The sender selects $b$ disjoint batches at
+times $t_r=rT/b$ for $r=0,\ldots,b-1$, where $T$ is the deadline for
+adaptive selection. At $t_b=T$, the sender ranks the remaining
+recipients using all responses observed by that time. A sending budget
+of $K$ messages corresponds to the first $K$ recipients in the
+resulting order, including a partial batch if necessary.
+
+Let $\mathcal A_r$ denote the recipients contacted before decision $r$
+and $\mathcal O_r\subseteq\mathcal A_r$ those whose opens have been
+observed by that decision. Both sets are empty initially. An open may
+become visible several batches after the message was sent. The sender
+must therefore distinguish the feedback available at each decision
+from the outcome used to evaluate the resulting order.
+
+Write $Y_j=1$ if recipient $j$ eventually opens the campaign message
+when contacted, and $Y_j=0$ otherwise. If $j_\ell$ is the recipient
+in position $\ell$, the objective at budget $K$ is to maximize
+\begin{equation}
+  \mathbb{E}\!\left[\sum_{\ell=1}^{K}Y_{j_\ell}\right].
+  \label{eq:objective}
+\end{equation}
+Each batch must be chosen from $\mathcal C\setminus\mathcal A_r$
+using only the history and the campaign feedback available at $t_r$.
+For a fixed campaign with a given set of eventual openers, maximizing
+the number reached also maximizes recall at that budget.
+
+\subsection{SAE-based Thompson sampling}
+\label{sec:baseline}
+
+The model of \citet{zid2025active} treats each recipient as an arm.
+It transfers evidence between arms using a shallow autoencoder fitted
+to the rows of $X$. We describe the forward computation used in the
+implementation, since the distinction between individual and joint
+predictions will matter for the proposed model.
+
+\paragraph{Reconstruction of a campaign.}
+Let $E,D\in\R^{m\times d}$ contain encoder and decoder parameters,
+with bottleneck dimension $d$. For a row vector $x$ of recipient
+indicators, the network computes
+\begin{align}
+  v(x) &= \dropout\bigl(\LN(xE)\bigr), \nonumber\\
+  z_j(x) &= v(x)D_{j:}^{\top}-x_j\langle E_{j:},D_{j:}\rangle,
+    \label{eq:sae}\\
+  g_j(x) &= \sigma\bigl(z_j(x)\bigr). \nonumber
+\end{align}
+Here $\LN$ denotes layer normalization \citep{ba2016layer},
+$\sigma$ is the logistic function and $E_{j:}$ and $D_{j:}$ denote
+rows of the two matrices.
+Training minimizes a weighted binary cross-entropy, and
+dropout is disabled at inference. The subtraction in
+Eq.~\eqref{eq:sae} is the diagonal correction inherited from the
+original model. In the linear encoder--decoder product it removes the
+direct contribution of coordinate $j$ to its own reconstruction.
+Layer normalization depends on the input, so a single fixed matrix
+cannot in general represent the implemented logit map.
+
+\paragraph{Recipient associations.}
+Let $e_i$ denote the row vector with a single one at coordinate $i$.
+The response to an isolated open by $i$ defines the association
+\begin{equation}
+  \Sigma_{ij}=g_j(e_i).
+  \label{eq:sigma}
+\end{equation}
+Row $i$ describes how the network scores the audience given that
+recipient $i$ alone has opened. Reading across a row and down a
+column yields two quantities used in the original selection rule.
+The mean response of other recipients to an open by $j$ defines its
+influence, while the mean prediction for $j$ across current openers
+defines its campaign score,
+\begin{align}
+  p^{(0)}_j &= \frac{1}{m-1}\sum_{i\ne j}\Sigma_{ji},
+    \label{eq:mean-p}\\
+  f^{(0)}_j(r) &= \frac{1}{|\mathcal O_r|}
+                 \sum_{i\in\mathcal O_r}\Sigma_{ij}.
+    \label{eq:mean-f}
+\end{align}
+We set $f^{(0)}_j(r)=0$ when $\mathcal O_r$ is empty.
+
+\paragraph{Selection rule.}
+The historical open rate in the reference implementation is computed
+over the campaigns sent to each recipient,
+\begin{equation}
+  \phi^{(0)}_j=\frac{\sum_{i=1}^{n}X_{ij}}{\sum_{i=1}^{n}S_{ij}}.
+  \label{eq:base-phi}
+\end{equation}
+This denominator matters when audiences vary across campaigns. The
+original score combines historical engagement and influence with the
+current campaign score using a fixed weight $a\in[0,1]$,
+\begin{equation}
+  s^{(0)}_j(r)=a\,\phi^{(0)}_jp^{(0)}_j+(1-a)f^{(0)}_j(r).
+  \label{eq:baseline}
+\end{equation}
+For an arm score $s$ and concentration $G>0$, the policy draws
+\begin{equation}
+  \theta\sim\operatorname{Beta}\bigl(Gs,G(1-s)\bigr)
+  \label{eq:sampling}
+\end{equation}
+independently for each candidate and selects the largest draws.
+For $0<s<1$, the mean of this distribution is $s$ and the variance
+is $s(1-s)/(G+1)$. In computation each shape parameter is bounded
+below by $10^{-12}$. The model constructs these distributions from
+collaborative scores at each decision. They have the role of sampling
+distributions, with no assumption that they are exact Bayesian
+posteriors for individual opening probabilities.
+
+\subsection{Limitations of the existing framework}
+
+Equation~\eqref{eq:mean-f} depends only on the set of openers. If a
+batch produces no observed opens and no earlier responses arrive,
+every remaining recipient retains the same campaign score. The model
+also averages predictions made for each opener in isolation, even
+though the network was trained to reconstruct entire campaigns.
+Together, these choices restrict the evidence that can be extracted
+from a partially observed campaign.
+
+A second limitation concerns how the model uses that evidence.
+In Eq.~\eqref{eq:baseline}, influence modifies only
+the historical term. The relative weight on that term controls both
+the reliance on historical engagement and the reward for selecting an
+informative recipient. These decisions can call for different weights.
+A campaign may elicit enough responses to support a reliable ranking
+while many batches remain. Conversely, a campaign may reach its last
+decision with little feedback. In the latter case historical engagement
+is still useful, but any further information acquired arrives too late
+to guide selection.

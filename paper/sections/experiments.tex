@@ -1,105 +1,161 @@
-\input{tables/tab_results}
-
-\section{Experiments}
+\section{Experimental setup}
 \label{sec:experiments}
 
-\subsection{Methodology}
-\label{sec:methodology}
+The evaluation addresses three questions. How many eventual openers
+does the proposed policy reach at a given sending budget? How much
+of the difference from SAE--TS can be attributed to the use of
+unanswered sends? Finally, when the policy changes a recipient's
+rank, which observations and score components account for the change?
+The first two questions concern the outcomes of a sequence of
+decisions. The third requires examining the scores at the time each
+decision is made.
 
-For each variant we grid-search its hyperparameters and select the
-configuration maximizing validation-set Recall-AUC,
-$\mathrm{AUC} = \int_0^1 \mathrm{Recall}(\tau)\,d\tau$, where
-$\mathrm{Recall}(\tau)$ is recall at sending fraction $\tau$. Variants are
-compared on test-set Recall@5/15/25/35\% and Recall-AUC, as mean $\pm$ std
-over repeated simulations. Before testing modifications we reproduced the
-original model on our pipeline; at the operating points reported by
-\citet{zid2025active} (25/50/75\%) our reproduction matches the published
-point estimates exactly ($0.923$, $0.975$, $0.989$), with larger variance
-attributable to fewer simulation runs.
+\subsection{Dataset and preprocessing}
 
-\subsection{Results}
-\label{sec:results}
+We use the XCampaign data released by \citet{zid2025active}. The
+records for the sender studied here cover 12 months and contain
+$14{,}908{,}085$ messages from 160 campaigns to $131{,}918$ distinct
+recipients. Approximately $9.1\%$ of messages have a recorded open.
+Each record identifies the campaign and recipient, indicates whether
+the message was opened and, when available, gives the delay between
+sending and opening. The model uses neither message content nor
+recipient attributes.
 
-Table~\ref{tab:results} reports the test-set results of the baseline, of
-each refinement on its own, and of their combination
-(Section~\ref{sec:combined}), as mean $\pm$ std over $100$ simulation runs. Every refinement
-improves Recall-AUC over the baseline (by $1.19$ to $1.81$ percentage points),
-and the largest gains appear at the smallest sending fraction: at 5\% the
-improvement in recall ranges from $8.42$ to $13.39$ percentage points, while by
-35\% it is below $0.6$ percentage points for all variants.
+We exclude campaigns with fewer than 100 message records and keep
+one record per campaign--recipient pair. This leaves 159 campaigns
+and $14{,}907{,}991$ records before filtering recipients. Of the
+$1{,}354{,}549$ recorded opens, 174 lack a delay. All occur in the
+initial training period and contribute to the historical open matrix.
 
-\subsection{Combined Model}
-\label{sec:combined}
+We order the campaigns chronologically, use the first 144 for initial training,
+reserve the next five for validation and hold out the last ten for
+testing. At each fit, the historical population consists of recipients
+with at least one recorded open in the training history. The eligible
+audience for a held-out campaign is the intersection of this population
+with the recipients to whom that campaign was actually sent. This
+restriction makes an observed outcome available for every candidate.
 
-The refinements above were evaluated one at a time, each on top of the original
-model. They are, however, designed to compose: $f_j(t)$ of
-Eq.~\eqref{eq:f-neg} can replace $f_j(t)$ in Eq.~\eqref{eq:score} or in
-$\pi_j(t)$ of Eq.~\eqref{eq:pi}, and the refinements of
-Sections~\ref{sec:forward-f}--\ref{sec:variance-p} enter the factored score
-unchanged (Section~\ref{sec:factored-score}). We therefore also evaluate them
-jointly. For each refinement the search space contains both its proposed and
-its original definition, and the hyperparameters of all components are tuned
-together by grid search, following the protocol of
-Section~\ref{sec:methodology}: the configuration maximizing validation-set
-Recall-AUC is selected and then evaluated on the test set over $100$ simulation
-runs.
+\subsection{Campaign simulation and evaluation protocol}
 
-\paragraph{Selected configuration.}
-The search retains four of the five refinements and keeps the original
-mean-based $p_j$ of Eq.~\eqref{eq:phi-p-f} rather than the variance-based
-definition of Eq.~\eqref{eq:p-variance}. The selected values are listed in
-Table~\ref{tab:combined-config}. Together they describe the following model:
-$\phi_j$ is recency-weighted with $h=0.1$; $f_j(t)$ is the two-SAE logit blend
-of Eq.~\eqref{eq:f-neg} with temperature $\gamma=0.3$ and a small weight
-$1-\lambda=0.05$ on the negative channel; and the arm score is the factored
-score of Eq.~\eqref{eq:s-factored} with $\beta$ decaying log-linearly from
-$0.2$ to $0.1$ and $\alpha$ following the hyperbolic schedule with
-$\kappa=0.001$.
+During model selection, each candidate configuration is fitted once
+on the initial history and evaluated on the five validation campaigns.
+The state of the active campaign is reset between campaigns. For
+testing, the training window expands. The first test campaign has
+149 preceding campaigns, including the validation period. Before
+each subsequent test campaign, we refit on all preceding campaigns
+and reconstruct the eligible population using only that history.
+The selected hyperparameters remain fixed throughout testing.
 
-\input{tables/tab_combined.tex}
+\paragraph{Batch size and deadline.}
+Following \citet{zid2025active}, we schedule $b=24$ adaptive batches
+at two-hour intervals over $T=48$ hours. Each batch contains
+\begin{equation}
+  k=\left\lfloor\frac{0.15m}{b}\right\rfloor
+  \label{eq:batch}
+\end{equation}
+recipients. Batch size depends on the historical population $m$,
+whereas we measure recall at fractions of the eligible audience
+$N$ for the current campaign. For example, the first test
+campaign has $m=130{,}802$ and $N=100{,}340$, giving 817 recipients
+per batch. The adaptive phase covers $19{,}608$ recipients, or
+$19.54\%$ of that audience. Across the ten test campaigns, the
+corresponding fraction ranges from $19.54\%$ to $19.63\%$.
 
-\paragraph{Results.}
-The combined model reaches a Recall-AUC of $0.9134 \pm 0.0105$, against
-$0.8914 \pm 0.0118$ for the baseline, a gain of $2.19$ percentage points
-(Table~\ref{tab:results}), roughly twice the run-to-run standard deviation.
-The worst of the $100$ combined runs ($0.8951$) is above the baseline mean,
-whereas the baseline's best run ($0.9107$) is below the combined mean. As with
-the individual refinements, the benefit is concentrated at small sending
-fractions: recall improves by $15.11$ percentage points at 5\% ($0.3588
-\to 0.5099$), by $3.71$ at 15\%, by $1.38$ at 25\%, and by $0.53$ at 35\%.
-At 50\% and 75\%, where the baseline is already close to saturation, the
-differences shrink to $0.10$ ($0.9745 \to 0.9755$) and $0.14$
-($0.9879 \to 0.9893$) percentage points, both well within one standard
-deviation. The combination also makes the early-stage outcome more stable: the
-standard deviation of Recall@5\% falls from $0.0782$ for the baseline to
-$0.0288$, lower than for any single refinement ($0.0388$ to $0.0472$).
+\paragraph{Response delays.}
+The historical outcome determines whether a recipient eventually
+opens the message in the simulation. The time at which this response
+becomes observable is stochastic. For an open with recorded delay
+$\delta_j$ in minutes, the simulator draws an exponential waiting
+time with mean $|\delta_j|$. A zero delay gives an immediate open,
+and a missing delay gives an infinite waiting time. The clock for
+each recipient starts at the simulated send time. Each update checks
+all earlier batches, so an outstanding send can change status at any
+subsequent decision. Only the simulator has access to the recorded
+delay.
 
-\paragraph{Comparison with the individual refinements.}
-The gains do not add up. The individual refinements improve Recall-AUC by $1.19$
-to $1.81$ percentage points, and the combination improves on the best of them
-(negative feedback, $0.9095$) by only about $0.4$ points. At 25\% and 35\% the
-combined model is in fact marginally below the forward-pass refinement alone
-($0.9374$ vs.\ $0.9380$ and $0.9646$ vs.\ $0.9651$), a difference far smaller
-than the standard deviations. This suggests that the refinements largely
-address the same weakness, namely the cold-start phase in which few opens have
-been observed, so that a second or third refinement has less left to correct.
-The clearest benefit of combining is therefore at 5\% and 15\%, where it
-exceeds every individual refinement.
+\paragraph{Repeated evaluation.}
+The design uses ten stochastic repetitions per test campaign. We
+average the repetitions within a campaign before comparing methods
+on that campaign. This pairing distinguishes variation across the
+ten campaigns from variation induced by fitting, simulated delays
+and sampling within each campaign. Repetitions on the same audience
+do not provide independent campaigns.
 
-\paragraph{Role of the individual components.}
-Two features of the selected configuration are worth noting. First, the search
-did not prefer the variance-based $p_j$. In the factored score,
-$u_j(t) = 1 - \beta(t)\,(1-p_j)$ lies in $[1-\beta(t),\,1]$, and with
-$\beta \le 0.2$ the influence score can change $s_j(t)$ by at most $20\%$.
-The choice between two definitions of $p_j$ thus has limited room to matter in
-this configuration, which may explain why the original definition suffices;
-we have not isolated this effect with a dedicated ablation. Second, the
-hyperbolic schedule with $\kappa=0.001$ hands control from the historic rate
-to $f_j(t)$ almost immediately: $\alpha=0.5$ once $0.1\%$ of recipients have
-opened, $\alpha\approx0.09$ at $1\%$ and $\alpha\approx0.01$ at the overall
-open rate of $9.1\%$. The historic rate $\phi_j$ thus mainly shapes the very
-first batches. The values $\gamma=0.3<1$ and $1-\lambda=0.05$ agree with the
-motivation given in Sections~\ref{sec:forward-f} and
-\ref{sec:negative-feedback}: the confidence of the SAE on partially observed
-states is tempered, and the denser and weaker negative channel receives a
-small weight.
+\subsection{Compared methods}
+\label{sec:comparisons}
+
+The primary comparison is between the full model in
+Section~\ref{sec:model} and the SAE--TS policy in
+Section~\ref{sec:baseline}. They share the audience definition,
+sending schedule and sampling rule. The proposed model includes both
+feedback channels, recency weighting, variance-based influence and
+the factored selection score in every candidate configuration.
+Component substitutions are confined to the ablation study.
+
+\pending{Specify the additional baselines evaluated under the same
+protocol and their tuning procedures. Document the reference SAE
+training settings, including the treatment of input masking, so that
+the comparison can be reproduced.}
+
+\input{tables/search}
+
+\subsection{Evaluation metrics}
+\label{sec:metrics}
+
+For each simulated campaign we concatenate the adaptive batches in
+the order sent, sorting recipients within each batch by decreasing
+sampled value. The final ranking of the remaining audience completes
+the order. Let $P=\sum_{j\in\mathcal C}Y_j$ be the number of eventual
+openers in that audience. For $P>0$, recall at sending fraction
+$\tau\in[0,1]$ is
+\begin{equation}
+  R(\tau)=\frac{1}{P}
+       \sum_{\ell=1}^{\lceil \tau N\rceil}Y_{j_\ell}.
+  \label{eq:recall}
+\end{equation}
+This measure counts eventual openers reached by the first
+$\lceil\tau N\rceil$ sends, including those whose opens occur after
+the selection deadline. In particular, recall at a small budget and
+the number of opens already visible to the policy at that budget
+answer different questions.
+
+We summarize performance across budgets by the area under the
+recall curve (Recall-AUC). With $R(0)=0$, trapezoidal integration
+at successive recipient positions gives
+\begin{equation}
+  \mathrm{Recall\mbox{-}AUC}
+    =\frac{1}{N}\left[\sum_{\ell=1}^{N}R(\ell/N)
+                      -\frac{R(1)}{2}\right].
+  \label{eq:auc}
+\end{equation}
+Moving an opener earlier increases the area by raising recall at
+every intervening position. We also examine recall at $5\%$ and
+$15\%$, which fall within adaptive selection, and at $25\%$ and
+$35\%$, which include part of the final ranking. The $25\%$, $50\%$
+and $75\%$ operating points allow comparison with those reported by
+\citet{zid2025active}.
+
+\subsection{Hyperparameter selection and implementation}
+\label{sec:tuning}
+
+The search for the full model samples 128 configurations without
+replacement from the discrete space in Table~\ref{tab:search}.
+The selection criterion is mean validation Recall-AUC, weighting
+each campaign by its eligible audience size. All candidates use the
+same validation split and simulated response delays. The number of
+training epochs belongs to the search space. Each fit runs for the
+specified number of epochs, both during model selection and during
+the subsequent refits.
+
+Both networks use the same optimizer settings, masking probability
+and bottleneck dimension. We use AdamW \citep{loshchilov2019adamw}
+with mini-batches of 16
+campaigns and multiply the learning rate by $0.97$ after each epoch.
+The positive channel assigns weight $w_+=100$ to opens. The negative
+channel has a separate weight $w_-$ for sent messages without a
+recorded open. The concentration in Eq.~\eqref{eq:sampling} is
+$G=10^4$. The search varies the initial weight $\beta_0$ while
+keeping the linear dependence on campaign progress fixed.
+
+\pending{Report the selected configuration and validation score from
+the new search.}

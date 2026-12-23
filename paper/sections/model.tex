@@ -1,0 +1,238 @@
+\section{Proposed model}
+\label{sec:model}
+
+\subsection{Model overview}
+
+Our model uses two sources of evidence about the new campaign and
+distinguishes two reasons for selecting a recipient. The evidence
+consists of observed opens and sends for which an open is still
+outstanding. Selecting a recipient can yield an open directly and can
+also help discriminate among the remaining candidates.
+Figure~\ref{fig:pipeline} shows how these considerations enter a
+single policy.
+
+\input{figures/fig_pipeline}
+
+Before the campaign begins, we fit two SAEs to the same historical
+campaigns, one for each type of feedback. We also compute a historical
+open rate $\phi_j$ and an influence score $p_j$ for each recipient.
+These quantities and the network parameters remain fixed throughout
+the campaign. At each decision, two forward passes yield a
+campaign-specific score $f_j(r)$ for each candidate. The selection rule
+combines this score with $\phi_j$ to estimate opening propensity and
+uses $p_j$ to account for the potential value of an open to subsequent
+decisions.
+
+\subsection{Learning from positive and negative feedback}
+\label{sec:feedback}
+
+\paragraph{Historical feedback.}
+We separate the send history into two matrices,
+\begin{equation}
+  X^+=X,\qquad X^-=S-X.
+  \label{eq:channels}
+\end{equation}
+An open is encoded as $(1,0)$, a sent message with no recorded open
+as $(0,1)$, and an unsent message as $(0,0)$. Thus the negative
+channel contains only events for which the sender has a record of
+contact. Taking the complement of the open matrix alone would also
+assign negative feedback to recipients who were outside the audience.
+
+\paragraph{Training.}
+We fit two networks of the form in Eq.~\eqref{eq:sae}, with separate
+parameters and a common bottleneck dimension. For channel
+$c\in\{+,-\}$, let $x=X^c_{i:}$ be a training row. We independently
+mask each input coordinate with probability $\eta$ to obtain
+$\tilde x$, drawing a new mask on each presentation. The reconstruction
+target is the complete row $x$. This denoising objective exposes the
+network to partial observations of historical campaigns
+\citep{wu2016collaborative}. With $\hat x_j=g^c_j(\tilde x)$, the
+loss for one row is
+\begin{equation}
+  \mathcal L_c=-\frac{1}{m}\sum_{j=1}^m
+  \left[w_c x_j\log\hat x_j+(1-x_j)\log(1-\hat x_j)\right].
+  \label{eq:loss}
+\end{equation}
+The weight $w_c$ applies to ones in the respective channel. In
+particular, $w_-$ controls the reconstruction cost of missing a
+historical non-open. All coordinates enter each loss, including the
+zeros for unsent messages. The distinction between an unsent and an
+unopened message is carried by the pair of representations.
+
+\paragraph{Provisional feedback during a campaign.}
+Immediately before decision $r$, we construct two state vectors,
+\begin{align}
+  x^+_j(r)&=\mathbf{1}\{j\in\mathcal O_r\},\nonumber\\
+  x^-_j(r)&=\mathbf{1}\{j\in\mathcal A_r\setminus\mathcal O_r\}.
+  \label{eq:states}
+\end{align}
+Consider a recipient who receives the message in the first batch and
+opens it between the second and third decisions. The first update
+places the recipient in $x^-$. At the next update, the recipient
+leaves $x^-$ and enters $x^+$. The current state therefore counts
+each contact exactly once, even when several decisions intervene
+before the open.
+
+\paragraph{Joint inference.}
+Each network processes its entire state vector in a single forward
+pass. Let $z^+_j(r)$ and $z^-_j(r)$ denote the logits from
+Eq.~\eqref{eq:sae} evaluated on $x^+(r)$ and $x^-(r)$ by their
+respective networks. The first predicts an open and
+the second predicts a non-open. We orient both toward the opening
+outcome by reversing the sign of the latter and combine them before
+applying the sigmoid,
+\begin{equation}
+  f_j(r)=\sigma\!\left(\gamma\left[(1-\rho)z^+_j(r)
+                      -\rho z^-_j(r)\right]\right).
+  \label{eq:feedback}
+\end{equation}
+Here $\rho\in[0,1]$ sets the contribution of the negative channel
+and $\gamma>0$ scales the combined logit. Holding the positive logit
+fixed, a larger predicted tendency to leave the message unopened
+lowers $f_j(r)$ whenever $\rho>0$. A negative logit from the second
+network can instead raise the score. The effect therefore depends
+on which recipients have yet to respond.
+
+The two parameters serve different purposes. The mixing weight $\rho$
+allows for differences in the frequency and reliability of the two
+types of feedback. A historical non-open is observed at the end of
+the recording period, whereas an online non-open may last only until
+the next decision. The scale $\gamma$ controls the spread of scores
+around $1/2$, as in temperature scaling \citep{guo2017calibration}.
+We select it for ranking performance. Neither the weighted
+reconstruction loss nor this choice of scale guarantees calibrated
+probabilities.
+
+Setting $\rho=0$ retains a forward pass on the full vector of opens.
+Even with $\gamma=1$, this generally differs from the average of
+single-opener predictions in Eq.~\eqref{eq:mean-f}. The distinction
+provides a way to isolate the contribution of negative feedback while
+holding the treatment of positive feedback fixed.
+
+\subsection{Recipient scoring}
+\label{sec:scoring}
+
+The choice of whom to contact next depends on how likely each
+recipient is to open and how useful that observation could be. We
+represent opening propensity by $\pi_j(r)$ and the relative value
+assigned to an open by $u_j(r)$. Their product determines the arm
+score,
+\begin{equation}
+  \begin{aligned}
+    s_j(r)&=\pi_j(r)\,u_j(r),\\
+    \pi_j(r)&=\alpha_r\phi_j+(1-\alpha_r)f_j(r),\\
+    u_j(r)&=(1-\beta_r)+\beta_r p_j.
+  \end{aligned}
+  \label{eq:score}
+\end{equation}
+The first term of $u_j(r)$ assigns a common direct value of one
+to every open, weighted by $1-\beta_r$. The second term
+differentiates opens by their potential
+to inform later selections. Multiplication makes the weight on
+informativeness proportional to the propensity to obtain the open,
+regardless of whether that propensity comes from historical or
+current evidence. This distinction also clarifies the role of
+non-opens. Once observed, they inform the estimate of propensity.
+The policy assigns prospective information value only to opens.
+
+\paragraph{Recent engagement.}
+To account for changes in engagement, we index campaigns from
+oldest to newest and give recent observations greater weight.
+For a half-life $h>0$, the resulting rate is
+\begin{equation}
+  \omega_i=2^{-(n-i)/[(n-1)h]},\qquad
+  \phi_j=\frac{\sum_{i=1}^n\omega_i X_{ij}}
+               {\sum_{i=1}^n\omega_i S_{ij}}.
+  \label{eq:recency}
+\end{equation}
+For $n>1$, age is measured as a fraction of the span of campaign
+indices. Thus $h$ describes recency in the sequence of campaigns,
+independently of their spacing in calendar time. Weighting sends in
+the denominator ensures that a period in which the sender omitted a
+recipient contributes no evidence of declining engagement. As
+$h\to\infty$, the rate approaches Eq.~\eqref{eq:base-phi}.
+
+\paragraph{Recipient informativeness.}
+A high mean in Eq.~\eqref{eq:mean-p} can arise when the network
+assigns uniformly high scores to the rest of the audience. Such a
+response gives little guidance about which recipient to select next.
+We instead measure the dispersion of the scores elicited by an
+isolated open. Using the positive SAE to compute $\Sigma$ in
+Eq.~\eqref{eq:sigma}, we define
+\begin{equation}
+  p_j=\frac{4}{m-1}\sum_{i\ne j}
+        \left(\Sigma_{ji}-p^{(0)}_j\right)^2.
+  \label{eq:influence}
+\end{equation}
+Here $p^{(0)}_j$ denotes the mean of the same off-diagonal entries
+from this network. Both moments exclude the opening recipient.
+Because the entries lie in $[0,1]$, their population variance is
+bounded by $1/4$, giving $p_j\in[0,1]$.
+
+For example, consider two response profiles with mean $1/2$. A
+constant profile at $1/2$ gives $p_j=0$, whereas equal numbers of
+predictions at $0.1$ and $0.9$ give $p_j=0.64$. The second profile
+distinguishes two groups that the mean alone cannot separate.
+Dispersion is a proxy for the ability to differentiate among
+recipients. It need not measure a reduction in uncertainty relative
+to the current ranking, particularly if the groups are already
+well separated.
+
+\paragraph{Adaptive weighting.}
+The amount of evidence available and the number of decisions left
+can evolve quite differently. We therefore define
+\begin{equation}
+  \alpha_r=\frac{\kappa}{\kappa+|\mathcal O_r|/m},
+  \qquad
+  \beta_r=\beta_0\left(1-\frac{r}{b}\right),
+  \label{eq:schedules}
+\end{equation}
+with $\kappa>0$ and $\beta_0\in[0,1]$. The fraction of observed openers
+uses the historical population $m$. When that fraction reaches
+$\kappa$, the historical and campaign-specific terms receive equal
+weight. Before the first observed open, $\alpha_r=1$ and propensity
+depends entirely on history. Consequently, outstanding sends can
+affect selection through $f_j(r)$ only once the campaign has elicited
+at least one open.
+
+The linear schedule for $\beta_r$ reflects the fraction of adaptive
+batches remaining. At the first decision the score is
+$\phi_j(1-\beta_0+\beta_0p_j)$. At the final ranking $\beta_b=0$,
+so every recipient has $u_j(b)=1$ and $s_j(b)=\pi_j(b)$. Feedback
+from the last active batch can still change this ranking, even though
+the information value of any further open has vanished.
+
+\paragraph{Effect of an unanswered send.}
+The factorization makes it possible to trace a change in the negative
+channel through to the selection score. Consider two states at the
+same decision with identical openers but different sets of unanswered
+sends. For a recipient $j$ eligible in both states, the difference
+in scores satisfies
+\begin{equation}
+  \Delta s_j(r)=(1-\alpha_r)\,u_j(r)\,\Delta f_j(r).
+  \label{eq:feedback-effect}
+\end{equation}
+Only the negative input changes in Eq.~\eqref{eq:feedback}. Thus a
+change in the negative logit has less effect on the selection score
+when the policy relies heavily on historical engagement. This
+comparison holds the decision time and observed opens fixed. A
+delayed open can also change the positive logit and $\alpha_r$.
+
+\subsection{Online recipient selection}
+\label{sec:selection}
+
+At decision $r$, the sender updates both state vectors, evaluates
+Eq.~\eqref{eq:feedback}, and computes the scores in
+Eq.~\eqref{eq:score}. The sender draws one value per remaining
+candidate using Eq.~\eqref{eq:sampling} and contacts the recipients
+with the largest draws. The selected recipients leave the candidate
+set immediately. Their responses remain observable until the deadline,
+including responses that arrive after several intervening batches.
+
+At the deadline, one last update and draw determine the order of the
+remaining audience. Although the mean of the sampling distribution
+now equals $\pi_j(b)$, the final ranking remains stochastic. The
+policy thus preserves the sampling procedure of
+\citet{zid2025active} throughout. Adaptation within a campaign
+requires only changes to the observed state and the two weights in
+Eq.~\eqref{eq:schedules}.

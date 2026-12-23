@@ -1,10 +1,53 @@
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
-\caption{Pipeline of the SAE--TS framework with negative feedback. Opens
-$x^{+}(t)$ and sent-but-unopened recipients $x^{-}(t)$ are encoded by two SAEs,
-and their logits $z^{+}_j$, $z^{-}_j$ are blended into the confidence
-$f_j(t)$, which enters the arm score $s_j(t)$ used by Thompson Sampling to
-select the next batch.}
+\definecolor{ink}{HTML}{213D51}
+\definecolor{openc}{HTML}{08675F}
+\definecolor{waitc}{HTML}{99451F}
+\resizebox{0.99\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\small, text=ink,
+  box/.style={draw=ink!65, fill=ink!4, rounded corners=2pt,
+              align=center,minimum height=10mm,inner sep=3pt},
+  link/.style={-{Stealth[length=2mm]},draw=ink!85,line width=.65pt},
+  heading/.style={font=\sffamily\bfseries\footnotesize,anchor=west}]
+  \node[heading] at (-1.6,2.1) {CAMPAIGN STATE};
+  \node[heading] at (2.1,2.1) {FIXED NETWORKS};
+  \node[heading] at (5.8,2.1) {EVIDENCE};
+  \node[heading] at (9.1,2.1) {RECIPIENT SCORE};
+  \node[heading] at (13.05,2.1) {SELECTION};
+  \node[box,minimum width=32mm,draw=openc,fill=openc!6] (pos) at (0,1.15)
+    {Observed opens\\$x^+(r)$};
+  \node[box,minimum width=32mm,draw=waitc,fill=waitc!6] (neg) at (0,-1.15)
+    {Sent, still unopened\\$x^-(r)$};
+  \node[box,minimum width=29mm,draw=openc,fill=openc!6] (saep) at (3.55,1.15)
+    {Positive SAE\\trained on $X^+$};
+  \node[box,minimum width=29mm,draw=waitc,fill=waitc!6] (saen) at (3.55,-1.15)
+    {Negative SAE\\trained on $X^-$};
+  \node[box,minimum width=24mm] (blend) at (7,0)
+    {Logit fusion\\$f_j(r)$ with $\gamma$};
+  \node[box,minimum width=34mm] (prop) at (10.8,1.15)
+    {Opening propensity\\$\pi_j(r)$ from $\phi_j,f_j(r),\alpha_r$};
+  \node[box,minimum width=34mm] (value) at (10.8,-1.15)
+    {Value of an open\\$u_j(r)$ from $p_j,\beta_r$};
+  \node[box,minimum width=31mm,fill=ink,text=white] (send) at (14.6,0)
+    {$s_j(r)=\pi_j(r)\,u_j(r)$\\[2pt]Thompson sampling};
+  \draw[link,draw=openc] (pos) -- (saep);
+  \draw[link,draw=waitc] (neg) -- (saen);
+  \draw[link,draw=openc] (saep) -| node[pos=.34,above] {$+\, (1-\rho)z^+_j$} (blend);
+  \draw[link,draw=waitc] (saen) -| node[pos=.34,below] {$-\,\rho z^-_j$} (blend);
+  \draw[link] (blend.east) -- (8.65,0) |- (prop.west);
+  \draw[link] (prop.east) -| (send.north);
+  \draw[link] (value.east) -| (send.south);
+  \draw[draw=ink!75,line width=.65pt] (send.east) -- (16.5,0) -- (16.5,-2.35)
+    -- node[midway,fill=white,inner xsep=7pt] {Update both states with new sends and all opens observed before the next decision}
+    (-1.95,-2.35) -- (-1.95,1.15);
+  \draw[link] (-1.95,1.15) -- (pos.west);
+  \draw[link] (-1.95,-1.15) -- (neg.west);
+\end{tikzpicture}}
+\caption{Selection during an active campaign. The two networks process
+the current sets of openers and recipients with outstanding sends.
+The historical rate $\phi_j$ and influence $p_j$ are computed offline.
+The sampling step selects a batch until the deadline, when it orders
+the remaining recipients and the feedback loop ends.}
 \label{fig:pipeline}
 \end{figure*}

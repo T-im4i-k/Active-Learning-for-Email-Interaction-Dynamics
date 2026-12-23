@@ -1,21 +1,73 @@
 \section{Introduction}
 \label{sec:introduction}
 
-\citet{zid2025active} frame cold-start recipient selection for a
-new email campaign as an iterative multi-armed bandit: each arm is a
-recipient, and Thompson Sampling (TS) parameters are derived from a shallow
-autoencoder (SAE) trained on historical recipient--template opens, avoiding
-retraining during the active-learning phase. Several components of that
-model --- a fixed exploration/exploitation coefficient, an unweighted
-historic open rate, and a linear aggregation for the current-state
-confidence term --- were fixed by the original authors for simplicity.
-Moreover, the model learns from opens alone, so a recipient who was
-contacted but did not open is treated as one who was never contacted. We
-revisit these choices and propose concrete, mathematically grounded
-refinements: a recency-weighted historic rate, a nonlinear forward-pass
-confidence term, a negative-feedback component in which a second SAE trained
-on sent-but-unopened messages is blended with the original in logit space, a
-variance-based influence score, and a factored score function with
-dynamically scheduled coefficients. We also
-describe the evaluation protocol used to compare each proposal against a
-reproduced baseline.
+Consider a sender who can contact only a fraction of the intended
+audience for a new email campaign. A natural starting point is to rank
+recipients by how often they opened previous messages. This ranking
+captures persistent differences in engagement, but it gives the same
+priority to a recipient whatever the subject of the new campaign. A
+sender who distributes the message in batches can make a more informed
+choice. The response to the first batch provides evidence about which
+recipients are likely to find this particular message relevant. The
+order in which the sender contacts recipients therefore determines both
+whom the campaign reaches and what the sender can learn in time to
+guide later decisions.
+
+\citet{zid2025active} formulate this problem as active recommendation.
+Their model learns associations among recipients from historical email
+opens using a shallow autoencoder (SAE). As a campaign unfolds, the
+model uses the identities of observed openers to update the scores of
+other recipients. A sampling rule based on Thompson sampling (TS)
+selects the next batch. This design is particularly useful when the
+sender has a history of interactions but little information about
+message content or recipient attributes. The network can be trained
+before the campaign begins and reused at every decision.
+
+The representation of an ongoing campaign leaves some of the sender's
+information unused. Consider two campaigns with exactly the same set
+of openers so far. In the first, the sender has also contacted several
+members of a group whose responses have historically been similar.
+None has opened the message. In the second, the sender has yet to
+contact anyone in that group. The two campaigns give rise to identical
+vectors of opens, although only the first provides evidence about how
+the other members of the group might respond.
+
+Interpreting this evidence requires care. A send record establishes
+that the sender attempted contact, but it cannot establish that the
+recipient saw the message. Even an interested recipient may open it
+hours later \citep{sinha2018time}. We use the term \emph{implicit
+negative feedback} for the provisional observation that a sent message
+has no recorded open at the time of a decision. A subsequent open
+supersedes that observation. The question is whether patterns of such
+provisional observations can improve the selection of recipients who
+have yet to be contacted.
+
+We address this question with a dual-channel extension of the SAE--TS
+model. One network learns which recipients tend to open the same
+campaigns. A second learns which recipients tend to leave the same
+campaigns unopened when contacted. At each decision, the two networks
+process the current campaign state and contribute evidence in opposite
+directions to a common score. This construction allows a delayed open
+to change both sources of evidence in a single update.
+
+The value of acting on that evidence also depends on when it becomes
+available. An open early in a campaign can influence many subsequent
+selections. An open after the last selection cannot influence any of
+them. We therefore separate the estimated propensity to open from the
+value assigned to observing an open. The former depends on the
+recipient's recent history and the evidence accumulated in the
+campaign. The latter depends on how strongly the predicted responses
+of other recipients differ when that recipient opens, and on how many
+decisions remain.
+
+Our contribution lies in combining these two mechanisms in a single
+selection policy. The dual-channel representation lets the sender
+revise the evidence about a campaign without retraining either
+network. The factored score lets the policy shift its reliance from
+past engagement to current responses independently of the remaining
+opportunities to learn. To assess their respective contributions, we
+design a chronological evaluation that links recall at limited
+sending budgets to changes in recipient rankings. In particular,
+we isolate the contribution of negative feedback by comparing policies
+that process the same positive evidence in the same way.
+% Insert a short summary of the verified main comparison before submission.

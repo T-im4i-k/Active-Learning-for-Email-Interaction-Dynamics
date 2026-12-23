@@ -1,16 +1,19 @@
-{Z}id, Alves, and Kord\'ik (2025) frame cold-start recipient selection for a new email
-campaign as an iterative multi-armed bandit driven by Thompson Sampling
-(TS), with parameters derived from a shallow autoencoder (SAE) trained on
-historical recipient--template opens. Several components of that model---a
-fixed exploration/exploitation coefficient, an unweighted historic open
-rate, and a linear aggregation for the current-state confidence term---were
-fixed by the original authors for simplicity. Moreover, the model learns
-from opens alone, so a recipient who was contacted but did not open is
-treated as one who was never contacted. We revisit these choices and propose
-concrete, mathematically grounded refinements: a recency-weighted historic
-rate, a nonlinear forward-pass confidence term, a negative-feedback
-component in which a second SAE trained on sent-but-unopened messages is
-blended with the original in logit space, a variance-based influence score,
-and a factored score function with dynamically scheduled coefficients. We
-also describe the evaluation protocol used to compare
-each proposal against a reproduced baseline.
+In an email campaign with a limited sending budget, the responses of
+the first recipients can help the sender decide whom to contact next.
+Representing a campaign by its opens alone makes it impossible to
+distinguish recipients who have yet to open a sent message from those
+who have yet to be contacted. We extend a shallow autoencoder model
+for active recipient selection to exploit this distinction. Two
+networks learn which recipients tend to open the same campaigns and
+which tend to leave them unopened. During a campaign, each unanswered
+send provides provisional negative feedback. A delayed open transfers
+the recipient from the negative channel to the positive channel.
+The model combines the two networks' predictions with recent
+engagement to estimate opening propensity. A Thompson sampling policy
+uses this estimate together with the potential value of an open for
+later decisions. The weight assigned to this value decreases as the
+deadline approaches. Both networks remain fixed throughout the
+campaign. We describe a chronological evaluation on campaigns from
+a single sender that examines recall at small sending budgets and the
+contribution of negative feedback to recipient rankings.
+% Add the primary estimates and conclusion after the evaluation.

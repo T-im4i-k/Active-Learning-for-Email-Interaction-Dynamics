@@ -1,0 +1,50 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation of the findings}
+
+\pending{Relate the paired performance differences to the feedback
+ablation and the changes in recipient rankings. Discuss campaign
+heterogeneity and whether the two mechanisms act on the same
+selection decisions. Distinguish evidence for this explanation
+from alternative accounts of any interaction between components.}
+
+\subsection{Practical implications}
+
+A sender needs a log of sends and opens linked by campaign and
+recipient identifiers. Aggregate open counts alone cannot reveal which
+recipients have moved between channels. Between batches, the sender
+can update the ranking by matching incoming opens to prior sends and
+running the two fixed networks.
+
+\pending{Translate the measured recall differences into sends at
+matched coverage. Identify the budgets and campaigns for which the
+additional feedback changes the operational decision.}
+
+\subsection{Limitations}
+
+A send record provides incomplete evidence of exposure. A missing
+open may reflect a lack of interest, a delay in reading the message
+or a failure to observe the interaction. The negative state also
+treats a message sent in the preceding batch and one outstanding
+since the start of the campaign alike. Its interpretation therefore
+depends on the cadence of sending and on how quickly the audience
+typically responds.
+
+The historical audience constrains the evaluation in two ways. First,
+the simulator can replay outcomes only for recipients to whom the
+original sender chose to send the campaign. Associations among
+non-opens may partly reflect this choice of audience. Second, the
+eligibility rule requires a previous open. The evaluation addresses
+cold start for a new campaign among known recipients and leaves open
+the question of how to select recipients with no prior engagement.
+
+Finally, the simulator preserves the historical opening outcome when
+the policy changes the order of contact. It can reveal how a policy
+uses delayed evidence under this assumption, but it cannot estimate
+how sending at a different time would change the outcome itself.
+Recall measures the reach of a campaign among eventual openers.
+It provides no direct estimate of subsequent purchases or the
+long-term effects of repeated contact \citep{zhang2017email}.
+The data also come from a single sender. Assessing transfer to other
+audiences or sending schedules would require further evidence.

@@ -1,0 +1,69 @@
+\section{Results and analysis}
+\label{sec:results}
+
+\subsection{Overall performance}
+
+\pending{Present recall curves and a table comparing the full model
+with the reference methods. Report the paired differences in
+Recall-AUC for each campaign, their average and uncertainty. Separate
+variation between campaigns from variation across repetitions.}
+
+\subsection{Performance under limited sending budgets}
+
+\pending{Examine the first part of the recall curve at higher
+resolution. Report the differences at $5\%$ and $15\%$ and the
+number of sends required to reach common recall targets. Mark the
+transition from adaptive batches to the final ranking for each
+campaign.}
+
+\subsection{Ablation study}
+\label{sec:ablation}
+
+\pending{Compare the original policy, each of the two proposed
+mechanisms in isolation and the full policy. For the feedback-only
+variant, retain the original additive score. For the scoring-only
+variant, retain the original average of single-opener predictions.
+Estimate how the contribution of each mechanism changes in the
+presence of the other.}
+
+\pending{Starting from the full model, remove the negative channel
+while retaining joint positive inference, replace the weighted rate
+by the unweighted rate, and replace variance by mean influence, one
+at a time. State which hyperparameters are fixed or retuned in each
+comparison.}
+
+\subsection{Model interpretability}
+\label{sec:interpretability}
+
+% Earlier plots in figures/mock are layout references only.
+% All examples, summary statistics and panels require new runs.
+\subsubsection{Effect of implicit negative feedback}
+
+\pending{Use Eq.~\eqref{eq:feedback-effect} to compare scores and
+ranks at matched states with the same openers. Isolate the negative
+logit term by holding the positive contribution fixed.
+Trace how a delayed open changes both channels.
+Distinguish these local changes from the
+effects of running the two policies on different trajectories.}
+
+\subsubsection{Changes in historical engagement}
+
+\pending{Recompute both historical rates using each recipient's
+send history. Illustrate rising, declining and intermittent
+engagement, and quantify how frequently weighting changes the
+initial ranking across the eligible audience.}
+
+\subsubsection{Recipient informativeness}
+
+\pending{Plot the distributions of single-opener predictions for
+recipients selected by mean and variance. Exclude the diagonal from
+both statistics and plots. Assess how often the two criteria favor
+different recipients.}
+
+\subsubsection{Opening propensity and the value of an open}
+
+\pending{Compare the rankings by $\pi_j(r)$ and $s_j(r)$ at several
+active batches using the same remaining candidates. Relate changes
+in top-ranked membership to the joint distribution of $\pi_j(r)$
+and $u_j(r)$. Use the final decision as a consistency check, since
+$u_j(b)=1$ by construction.}

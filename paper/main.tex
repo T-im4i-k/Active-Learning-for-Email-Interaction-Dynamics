@@ -1,83 +1,81 @@
 \documentclass[a4paper,fleqn]{cas-dc}
 
-\usepackage[authoryear,longnamesfirst]{natbib}
-
-% --- Custom macros (carried over from the original preamble.tex) ---
+\usepackage[authoryear]{natbib}
+\IfFileExists{stix.sty}{}{%
+  \usepackage{lmodern}
+  % Latin Modern supplies bold italic in the extended series.
+  \renewcommand{\sssectionfont}{\rmfamily\fontsize{10.5pt}{12pt}%
+    \fontseries{bx}\fontshape{it}\selectfont}}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
 \newcommand{\R}{\mathbb{R}}
-\DeclareMathOperator{\diag}{diag}
-\DeclareMathOperator*{\argmin}{arg\,min}
-\newcommand{\SAE}{\mathrm{SAE}}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\dropout}{Dropout}
 
-% --- Sub-panel helper for composite figures ---------------------------------
-% \figpanel{<width>}{<pdf path without extension>}{<label>}
-% Includes the PDF if it exists; otherwise draws a grey placeholder box, so the
-% paper compiles before every panel is ready. Drop the PDF into figures/ and
-% the placeholder is replaced automatically.
-\newcommand{\figpanel}[3]{%
-  \begin{minipage}[b]{#1}
-    \centering
-    \IfFileExists{#2.pdf}%
-      {\includegraphics[width=\linewidth]{#2}}%
-      {\fbox{\parbox[c][1.114\linewidth][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}%
-        {\centering\small\color{gray}Placeholder\\(panel #3)}}}\\[2pt]
-    {\small (#3)}
-  \end{minipage}}
+% Draft annotations are visible in the PDF and searchable in the source.
+\definecolor{draftink}{HTML}{854713}
+\newcommand{\pending}[1]{\par\smallskip\noindent
+  {\small\color{draftink}\textbf{Pending.}\enspace #1\par}\smallskip}
 
 \begin{document}
 \let\WriteBookmarks\relax
-
-% Short title / authors for running heads
-\shorttitle{Refinements to the SAE--TS Framework for Email Outreach}
+% The bundled CAS class otherwise prints an empty ORCID footnote.
+\ExplSyntaxOn
+\seq_if_empty:NT \g_stm_orcid_seq { \cs_set_eq:NN \printorcid \relax }
+\ExplSyntaxOff
+\shorttitle{Implicit negative feedback for active recipient selection}
 \shortauthors{T. Ivanov}
 
-% Main title
-\title[mode=title]{Refinements to the SAE--Thompson Sampling Framework for
-  Active Email Outreach}
-
-% First (and only) author
+\title[mode=title]{Leveraging implicit negative feedback for
+  active~recipient~selection~in~email~outreach}
 \author[1]{Tymofii Ivanov}
 \affiliation[1]{organization={Faculty of Information Technology, Czech
     Technical University in Prague},
             city={Prague},
             country={Czech Republic}}
 
-% Unnumbered note reproducing the "Extends:" note from the original draft
-\nonumnote{\emph{Extends:} \v{Z}id, \v{C}., Alves, R., and Kord\'ik, P.\ 2025.
-  \emph{Active Recommendation for Email Outreach Dynamics.} In
-  \emph{Proceedings of the 34th ACM International Conference on Information
-  and Knowledge Management (CIKM~'25)}, Seoul, Republic of Korea.\
-  \url{https://doi.org/10.1145/3746252.3760832}}
-
 \begin{abstract}
-\v{Z}id, Alves, and Kord\'ik (2025) frame cold-start recipient selection for a new email
-campaign as an iterative multi-armed bandit driven by Thompson Sampling
-(TS), with parameters derived from a shallow autoencoder (SAE) trained on
-historical recipient--template opens. Several components of that model---a
-fixed exploration/exploitation coefficient, an unweighted historic open
-rate, and a linear aggregation for the current-state confidence term---were
-fixed by the original authors for simplicity. Moreover, the model learns
-from opens alone, so a recipient who was contacted but did not open is
-treated as one who was never contacted. We revisit these choices and propose
-concrete, mathematically grounded refinements: a recency-weighted historic
-rate, a nonlinear forward-pass confidence term, a negative-feedback
-component in which a second SAE trained on sent-but-unopened messages is
-blended with the original in logit space, a variance-based influence score,
-and a factored score function with dynamically scheduled coefficients. We
-also describe the evaluation protocol used to compare
-each proposal against a reproduced baseline.
+In an email campaign with a limited sending budget, the responses of
+the first recipients can help the sender decide whom to contact next.
+Representing a campaign by its opens alone makes it impossible to
+distinguish recipients who have yet to open a sent message from those
+who have yet to be contacted. We extend a shallow autoencoder model
+for active recipient selection to exploit this distinction. Two
+networks learn which recipients tend to open the same campaigns and
+which tend to leave them unopened. During a campaign, each unanswered
+send provides provisional negative feedback. A delayed open transfers
+the recipient from the negative channel to the positive channel.
+The model combines the two networks' predictions with recent
+engagement to estimate opening propensity. A Thompson sampling policy
+uses this estimate together with the potential value of an open for
+later decisions. The weight assigned to this value decreases as the
+deadline approaches. Both networks remain fixed throughout the
+campaign. We describe a chronological evaluation on campaigns from
+a single sender that examines recall at small sending budgets and the
+contribution of negative feedback to recipient rankings.
+% Add the primary estimates and conclusion after the evaluation.
 \end{abstract}
 
 \begin{keywords}
-Thompson sampling \sep multi-armed bandits \sep active learning \sep
-email recommendation \sep autoencoders \sep collaborative filtering
+Email outreach \sep active recommendation \sep implicit feedback \sep
+collaborative filtering \sep shallow autoencoders \sep Thompson sampling
 \end{keywords}
 
+% CAS places this sidebar in a zero-width box beside the abstract.
+\ExplSyntaxOn
+\box_set_wd:Nn \g_stm_key_box { 0pt }
+\ExplSyntaxOff
 \maketitle
 
 \input{sections/introduction}
-\input{sections/recap}
-\input{sections/refinements}
+\input{sections/related_work}
+\input{sections/background}
+\input{sections/model}
 \input{sections/experiments}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/conclusion}
 
 \bibliographystyle{cas-model2-names}
 \bibliography{references}
