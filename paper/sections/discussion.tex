@@ -3,11 +3,35 @@
 
 \subsection{Interpretation of the findings}
 
-\pending{Relate the paired performance differences to the feedback
-ablation and the changes in recipient rankings. Discuss campaign
-heterogeneity and whether the two mechanisms act on the same
-selection decisions. Distinguish evidence for this explanation
-from alternative accounts of any interaction between components.}
+The advantage of the full model at small budgets raises a question
+about the source of the gain. At the first decision there are no
+unanswered sends, and Eq.~\eqref{eq:score} reduces to the historical
+rate multiplied by the value assigned to an open. The two policies
+using this rule achieved almost identical first-batch recall. Both
+selected a half-life of 0.1, equivalent to about 15 campaigns at
+the start of testing. Their initial rankings therefore give
+considerable weight to recent engagement. The 5\% result provides
+little evidence of an additional benefit from the dual-channel
+representation at that budget.
+
+The clearest separation between the full and scoring-only policies
+occurred near the end of adaptive selection. By then the full model
+had reached 90.81\% of eventual openers, compared with 87.87\% for
+scoring alone and 90.56\% for feedback alone. This pattern is
+consistent with the increasing weight placed on campaign evidence
+as opens accumulate. It also suggests why the gains from the two
+mechanisms need not add up. An opener contacted early on the
+strength of recent engagement is no longer available for selection
+when the campaign provides evidence in their favor.
+
+The ablations cannot establish how often this overlap occurs.
+The policies follow different sequences of contacts and consequently
+observe different evidence. Moreover, the feedback mechanism both
+processes positive observations jointly and introduces a negative
+channel. Separating these effects requires a comparison that retains
+joint inference on opens while withholding the negative input.
+The differences in selected training settings provide a further
+reason to interpret the results as comparisons of fitted policies.
 
 \subsection{Practical implications}
 
@@ -17,9 +41,16 @@ recipients have moved between channels. Between batches, the sender
 can update the ranking by matching incoming opens to prior sends and
 running the two fixed networks.
 
-\pending{Translate the measured recall differences into sends at
-matched coverage. Identify the budgets and campaigns for which the
-additional feedback changes the operational decision.}
+For a sender with a fixed message allowance, the main advantage
+was the concentration of eventual openers near the start of the
+ranking. For a sender planning around a coverage target, the
+relevant question is whether the adaptive batches suffice. Mean
+recall at the end of those batches reached 90\% in five of the
+ten campaigns under the full policy, compared with one under
+SAE--TS. These figures can inform budget planning, but a sender
+cannot use eventual recall as a stopping rule during a live campaign.
+The total number of eventual openers is unknown at the time, and
+some contacted recipients have yet to respond.
 
 \subsection{Limitations}
 

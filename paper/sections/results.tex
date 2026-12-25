@@ -1,30 +1,116 @@
 \section{Results and analysis}
 \label{sec:results}
 
+\input{tables/performance}
+
 \subsection{Overall performance}
 
-\pending{Present recall curves and a table comparing the full model
-with the reference methods. Report the paired differences in
-Recall-AUC for each campaign, their average and uncertainty. Separate
-variation between campaigns from variation across repetitions.}
+The full model achieved the highest mean Recall-AUC, increasing
+the area from 0.8927 for SAE--TS to 0.9155
+(Table~\ref{tab:performance}). It ranked first on this measure
+in each of the ten test campaigns. The paired improvement over
+SAE--TS ranged from 0.0154 to 0.0318, with a mean of 0.0228
+and a 95\% bootstrap interval of $[0.0201,0.0256]$
+(Table~\ref{tab:campaigns}).
+
+\input{tables/campaigns}
+
+The standard deviation of campaign-level
+Recall-AUC was 0.0108 for the full model and 0.0088 for SAE--TS.
+Within a campaign, the standard deviation across distinct replays
+averaged 0.0007 and 0.0060, respectively. Retaining all ten archived
+files per campaign, including duplicates, gave SAE--TS a mean
+Recall-AUC of 0.8914 and recall of 35.88\% at a 5\% budget. Counting
+each distinct output once therefore reduced the estimated advantage
+of the full model on both measures.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/recall.pdf}
+\caption{Mean recall over the first 35\% of the eligible audience.
+Panel (a) compares the full policy with SAE--TS. Panel (b) shows
+the change in recall when moving from each ablation to the full
+policy. Positive values favor the full policy. The vertical band
+spans the end of adaptive selection across the ten campaigns
+(19.54--19.63\% of the audience).}
+\label{fig:recall}
+\end{figure*}
 
 \subsection{Performance under limited sending budgets}
 
-\pending{Examine the first part of the recall curve at higher
-resolution. Report the differences at $5\%$ and $15\%$ and the
-number of sends required to reach common recall targets. Mark the
-transition from adaptive batches to the final ranking for each
-campaign.}
+The largest differences arose early in the campaign
+(Fig.~\ref{fig:recall}a). With a budget of 5\%, the full model
+reached 52.65\% of eventual openers, compared with 37.19\% for
+SAE--TS. The difference of 15.46 percentage points
+(95\% bootstrap interval $[13.58,17.70]$) corresponded to 753
+additional eventual openers per campaign on average. Even the
+smallest campaign-level gain exceeded 12 percentage points.
+
+At a 15\% budget the mean gain was 3.86 percentage points
+($[2.98,4.83]$). By the end of the 24 adaptive batches the full
+model had reached 90.81\% of eventual openers and SAE--TS had
+reached 88.16\%. The gap narrowed further as the sender worked
+through the final ranking, falling to 0.66 percentage points at
+a 35\% budget and 0.13 points at 75\%.
+
+\begin{table}[t]
+\centering
+\caption{Mean number of sends needed to reach a target share of
+eventual openers. Savings are paired differences computed before
+rounding.}
+\label{tab:budgets}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Recall target & SAE--TS & Full model & Sends saved \\
+\midrule
+80\% & 14,109 & 11,977 & 2,132 \\
+90\% & 21,814 & 18,771 & 3,043 \\
+95\% & 32,069 & 27,545 & 4,524 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The savings in sends increased with the recall target
+(Table~\ref{tab:budgets}). Reaching 90\% of eventual openers
+required 3,043 fewer sends on
+average, a reduction of 14.0\% relative to SAE--TS. The reduction
+ranged from 1,661 to 4,675 sends across campaigns. At 95\% recall
+it increased to 4,524 sends on average. In this part of the ranking,
+each additional send reaches relatively few new openers, so even
+a small recall difference at a fixed budget can translate into a
+substantial difference in the budget required for a fixed recall.
 
 \subsection{Ablation study}
 \label{sec:ablation}
 
-\pending{Compare the original policy, each of the two proposed
-mechanisms in isolation and the full policy. For the feedback-only
-variant, retain the original additive score. For the scoring-only
-variant, retain the original average of single-opener predictions.
-Estimate how the contribution of each mechanism changes in the
-presence of the other.}
+The ordering of the two ablations changed as the campaign
+progressed (Fig.~\ref{fig:recall}b). At a 5\%
+budget, scoring alone achieved the highest mean recall, exceeding
+the full model by 0.28 percentage points and ranking ahead of it
+in eight campaigns. At the same budget the full model exceeded
+the feedback-only policy by 5.02 points. The advantage of revised
+scoring was already evident in the first batch, before the sender
+could observe any campaign response. Both policies with revised
+scoring reached about 14.3\% of eventual openers in that batch.
+
+Between the 5\% budget and the end of adaptive selection, the
+full model reached an additional 38.17\% of all eventual openers.
+Scoring alone reached a further 34.94\% over the same interval.
+At budgets of 15\% and 25\%, the full model
+outperformed scoring alone in every campaign, by averages of 2.24
+and 2.56 percentage points. Its corresponding advantages over
+feedback alone were 0.47 and 0.24 points. At 50\% and 75\%,
+feedback alone had the highest mean recall, with a margin of less
+than 0.07 points over the full model at both budgets.
+
+Across the entire ranking, feedback alone improved Recall-AUC by
+0.0183 over SAE--TS, whereas the difference between the full and
+scoring-only policies was 0.0062. Similarly, the gain from revised
+scoring was 0.0166 relative to SAE--TS and 0.0045 relative to
+feedback alone. Adding the two gains over SAE--TS would therefore
+overstate the improvement achieved by combining the mechanisms.
+These contrasts include the effects of tuning each policy separately.
 
 \pending{Starting from the full model, remove the negative channel
 while retaining joint positive inference, replace the weighted rate

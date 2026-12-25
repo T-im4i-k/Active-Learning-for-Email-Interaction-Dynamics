@@ -6,9 +6,14 @@ and revises that evidence as delayed opens arrive. Its selection
 rule separates the propensity to open from the opportunity to use
 an open in later decisions.
 
-\pending{Summarize the main quantitative finding, the contribution
-of the negative channel and the range of sending budgets supported
-by the results.}
+Across ten campaigns, the full model improved Recall-AUC over
+SAE--TS in every case. The mean gain in recall was 15.46 percentage
+points at a 5\% sending budget and 3.86 points at 15\%. The
+ablations show why the choice of budget matters. Revised scoring
+alone performed best at 5\%, whereas combining it with dual-channel
+inference gave the highest mean recall at 15\% and 25\%. In the
+offline replay, reaching 90\% of eventual openers required about
+3,000 fewer sends per campaign on average than with SAE--TS.
 
 A natural extension is to let the contribution of an unanswered send
 depend on its age. A model of response times could then distinguish

@@ -13,7 +13,13 @@ engagement to estimate opening propensity. A Thompson sampling policy
 uses this estimate together with the potential value of an open for
 later decisions. The weight assigned to this value decreases as the
 deadline approaches. Both networks remain fixed throughout the
-campaign. We describe a chronological evaluation on campaigns from
-a single sender that examines recall at small sending budgets and the
-contribution of negative feedback to recipient rankings.
-% Add the primary estimates and conclusion after the evaluation.
+campaign. In an offline evaluation on ten successive campaigns from
+one sender, the proposed policy reached 52.65\% of eventual openers
+after contacting 5\% of the eligible audience, compared with
+37.19\% for the original policy. Mean area under the recall curve
+increased from 0.8927 to 0.9155. An ablation retaining only the
+revised scoring rule reached 52.93\% of openers at the 5\% budget.
+As responses accumulated, the advantage shifted to the full model.
+At budgets of 15\% and 25\% it outperformed this ablation in every
+campaign, with mean gains of 2.24 and 2.56 percentage points,
+respectively.

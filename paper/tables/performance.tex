@@ -1,0 +1,21 @@
+\begin{table*}[t]
+\centering
+\caption{Test performance averaged over ten campaigns. Budget columns
+give the percentage of eventual openers reached after contacting
+the indicated fraction of the eligible audience. Bold indicates
+the highest mean in each column.}
+\label{tab:performance}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Policy & Recall-AUC & 5\% & 15\% & 25\% & 35\% & 50\% & 75\% \\
+\midrule
+SAE--TS       & 0.8927 & 37.19 & 81.96 & 92.27 & 95.87 & 97.46 & 98.82 \\
+Full model    & \textbf{0.9155} & 52.65 & \textbf{85.83} & \textbf{94.20} &
+  \textbf{96.53} & 97.68 & 98.95 \\
+\midrule
+Feedback only & 0.9110 & 47.63 & 85.36 & 93.96 & 96.52 & \textbf{97.75} & \textbf{98.99} \\
+Scoring only  & 0.9093 & \textbf{52.93} & 83.59 & 91.64 & 95.54 & 97.47 & 98.93 \\
+\bottomrule
+\end{tabular*}
+\end{table*}

@@ -1,14 +1,12 @@
 \section{Experimental setup}
 \label{sec:experiments}
 
-The evaluation addresses three questions. How many eventual openers
-does the proposed policy reach at a given sending budget? How much
-of the difference from SAE--TS can be attributed to the use of
-unanswered sends? Finally, when the policy changes a recipient's
-rank, which observations and score components account for the change?
-The first two questions concern the outcomes of a sequence of
-decisions. The third requires examining the scores at the time each
-decision is made.
+We first compare the proposed policy with SAE--TS across sending
+budgets. We then examine how performance changes when only one of
+the two proposed mechanisms is retained. The distinction between
+these comparisons matters because the dual-channel model changes
+both the treatment of opens and the information available about
+unanswered sends.
 
 \subsection{Dataset and preprocessing}
 
@@ -74,12 +72,25 @@ subsequent decision. Only the simulator has access to the recorded
 delay.
 
 \paragraph{Repeated evaluation.}
-The design uses ten stochastic repetitions per test campaign. We
-average the repetitions within a campaign before comparing methods
-on that campaign. This pairing distinguishes variation across the
-ten campaigns from variation induced by fitting, simulated delays
-and sampling within each campaign. Repetitions on the same audience
-do not provide independent campaigns.
+For each policy we have ten replay files per test campaign. We
+verified that the eligibility indicators, opening outcomes and
+batch sizes agree across policies and repetitions. In the archived
+SAE--TS reproduction, some files contain identical records for every
+recipient, including the sampled scores. The 100 archived replays
+contain 37 distinct outputs, four for each of the first seven
+campaigns and three for each of the remaining campaigns. All ten outputs are distinct for each
+campaign under each of the three newly fitted policies.
+
+We count each distinct output once within a policy and campaign,
+then average the ten campaign means with equal weight. We also
+report the effect of retaining the repeated files. We pair policies
+by campaign, since repetitions on the same audience do not provide
+independent campaigns. To describe uncertainty in the mean difference,
+we resample the ten paired campaign means with replacement and
+report the 2.5th and 97.5th percentiles of $100{,}000$ bootstrap
+estimates. These intervals describe sensitivity to the mix of test
+campaigns. The campaigns share a sender and overlapping histories,
+which limits inference beyond this sequence.
 
 \subsection{Compared methods}
 \label{sec:comparisons}
@@ -92,10 +103,14 @@ feedback channels, recency weighting, variance-based influence and
 the factored selection score in every candidate configuration.
 Component substitutions are confined to the ablation study.
 
-\pending{Specify the additional baselines evaluated under the same
-protocol and their tuning procedures. Document the reference SAE
-training settings, including the treatment of input masking, so that
-the comparison can be reproduced.}
+The \emph{feedback-only} policy uses Eq.~\eqref{eq:feedback} in
+place of the average over isolated openers in Eq.~\eqref{eq:baseline}.
+It retains the unweighted historical rate, mean influence and
+$a=0.1$. The \emph{scoring-only} policy uses the complete scoring
+rule of Section~\ref{sec:scoring}, with the original single-opener
+average in Eq.~\eqref{eq:mean-f} as its campaign score. Thus the
+two ablations evaluate the dual-channel representation and the
+revised scoring rule as groups of changes.
 
 \input{tables/search}
 
@@ -135,27 +150,41 @@ $35\%$, which include part of the final ranking. The $25\%$, $50\%$
 and $75\%$ operating points allow comparison with those reported by
 \citet{zid2025active}.
 
+We also measure the number of sends needed to reach a target recall
+$q$. For each replay we count the sends up to and including
+the opener that brings the cumulative count to $\lceil qP\rceil$. We average these counts in the same order as recall,
+first within campaigns and then across campaigns. This gives the
+mean budget required for individual campaigns to reach the target.
+
 \subsection{Hyperparameter selection and implementation}
 \label{sec:tuning}
 
-The search for the full model samples 128 configurations without
-replacement from the discrete space in Table~\ref{tab:search}.
+We tune the full model and each ablation separately using the
+applicable parameters in Table~\ref{tab:search}. We sample
+128 combinations without replacement per search (seed 42).
 The selection criterion is mean validation Recall-AUC, weighting
 each campaign by its eligible audience size. All candidates use the
-same validation split and simulated response delays. The number of
-training epochs belongs to the search space. Each fit runs for the
-specified number of epochs, both during model selection and during
-the subsequent refits.
+same validation split and simulated response delays. Each fit runs
+for the specified number of epochs during both model selection
+and testing.
 
-Both networks use the same optimizer settings, masking probability
-and bottleneck dimension. We use AdamW \citep{loshchilov2019adamw}
-with mini-batches of 16
-campaigns and multiply the learning rate by $0.97$ after each epoch.
+In the dual-channel policies both networks share optimizer settings,
+masking probability and bottleneck dimension. We use AdamW
+\citep{loshchilov2019adamw} with mini-batches of 16 campaigns and multiply the learning rate by $0.97$ after each epoch.
 The positive channel assigns weight $w_+=100$ to opens. The negative
 channel has a separate weight $w_-$ for sent messages without a
 recorded open. The concentration in Eq.~\eqref{eq:sampling} is
 $G=10^4$. The search varies the initial weight $\beta_0$ while
 keeping the linear dependence on campaign progress fixed.
 
-\pending{Report the selected configuration and validation score from
-the new search.}
+For SAE--TS we use the archived reproduction with $a=0.1$,
+$d=16$, 30 epochs, an initial learning rate of $0.01$, weight decay
+of $10^{-4}$ and no hidden dropout. The reference implementation
+uses a fixed mask with retention probability $0.98$ and reconstructs
+the masked input. It zeroes the diagonal before averaging influence
+over all $m$ entries, giving $(m-1)p^{(0)}_j/m$ in the notation of
+Eq.~\eqref{eq:mean-p}. The three searches use the denoising
+objective in Eq.~\eqref{eq:loss} and exclude the diagonal from
+influence statistics. The comparison with SAE--TS therefore
+evaluates the complete fitted policies, including differences in
+training.

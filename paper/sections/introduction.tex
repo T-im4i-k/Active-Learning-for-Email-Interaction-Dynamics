@@ -65,9 +65,15 @@ selection policy. The dual-channel representation lets the sender
 revise the evidence about a campaign without retraining either
 network. The factored score lets the policy shift its reliance from
 past engagement to current responses independently of the remaining
-opportunities to learn. To assess their respective contributions, we
-design a chronological evaluation that links recall at limited
-sending budgets to changes in recipient rankings. In particular,
-we isolate the contribution of negative feedback by comparing policies
-that process the same positive evidence in the same way.
-% Insert a short summary of the verified main comparison before submission.
+opportunities to learn.
+
+We evaluate the policy by replaying ten successive campaigns from
+the XCampaign dataset \citep{zid2025active}. At a sending budget of
+5\% of the eligible audience, the proposed model reached just over
+half of all eventual openers, an improvement of 15.46 percentage
+points over SAE--TS. The ablations reveal a change in the relative
+importance of the two mechanisms over the course of a campaign.
+Revised scoring accounted for a strong initial ranking even in the
+absence of campaign feedback. The benefit of combining it with
+dual-channel inference emerged as the sender contacted more
+recipients and observed their responses.
