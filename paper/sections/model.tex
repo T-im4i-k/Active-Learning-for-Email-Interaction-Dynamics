@@ -11,7 +11,20 @@ also help discriminate among the remaining candidates.
 Figure~\ref{fig:pipeline} shows how these considerations enter a
 single policy.
 
-\input{figures/fig_pipeline}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
+\caption{Dual-channel recipient selection during a campaign. The fixed
+autoencoders were fitted on historical opens $X$ and non-opens $S-X$.
+The recent open rate $\phi_j$ comes from historical sends and opens,
+and influence $p_j$ comes from the positive autoencoder's response to
+an isolated open. A delayed open moves the recipient from the unopened
+row to the opened row. Unsent recipients are blank in both rows. The
+history weight $\alpha_r$ falls as opens accumulate, and the influence
+weight $\beta_r$ reaches zero at the deadline. Filled markers denote
+the largest Beta draws selected for the next batch.}
+\label{fig:pipeline}
+\end{figure*}
 
 Before the campaign begins, we fit two SAEs to the same historical
 campaigns, one for each type of feedback. We also compute a historical

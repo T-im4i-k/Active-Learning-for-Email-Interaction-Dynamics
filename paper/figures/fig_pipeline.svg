@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1064" height="240" viewBox="0 0 1064 240" role="img"
+     aria-labelledby="title description">
+  <title id="title">Dual-channel email outreach policy</title>
+  <desc id="description">At each decision, observed opens and outstanding sends enter separate fixed autoencoders fitted on historical opens and non-opens. A delayed open moves a recipient from the outstanding row to the opened row. The signed logit blend gives a campaign score, which combines with the recent open rate to estimate opening propensity. Single-open influence contributes to the value of an open with a weight that falls to zero at the deadline. Multiply propensity and value to score each remaining recipient. Three schematic Beta curves show one sample per candidate. The highest draws select the next batch or rank the remaining audience at the deadline.</desc>
+  <style>
+    text { font-family: "Liberation Sans", Arial, sans-serif; font-size: 17px; fill: #222b35; }
+    .label { font-size: 18px; font-weight: 700; }
+    .math { font-family: "DejaVu Sans", sans-serif; font-size: 18px; }
+    .var { font-style: italic; }
+    .sub { font-size: 70%; baseline-shift: sub; }
+    .muted { fill: #465565; }
+    .positive { fill: #1d6284; }
+    .negative { fill: #a44d25; }
+    .link, .pos-link, .neg-link, .cached, .loop {
+      fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .link { stroke: #39495b; marker-end: url(#arrow); }
+    .pos-link { stroke: #1d6284; marker-end: url(#arrow-pos); }
+    .neg-link { stroke: #a44d25; marker-end: url(#arrow-neg); }
+    .cached { stroke: #667586; stroke-dasharray: 4 4; marker-end: url(#arrow-muted); }
+    .loop { stroke: #667586; marker-end: url(#arrow-muted); }
+    .card { fill: #f5f7f9; stroke: #c9d2db; stroke-width: 1.2; }
+  </style>
+  <defs>
+    <path id="tip" d="M0 0 7 3.5 0 7Z"/>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6.8" refY="3.5"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <use xlink:href="#tip" fill="#39495b"/>
+    </marker>
+    <marker id="arrow-pos" markerWidth="7" markerHeight="7" refX="6.8" refY="3.5"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <use xlink:href="#tip" fill="#1d6284"/>
+    </marker>
+    <marker id="arrow-neg" markerWidth="7" markerHeight="7" refX="6.8" refY="3.5"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <use xlink:href="#tip" fill="#a44d25"/>
+    </marker>
+    <marker id="arrow-muted" markerWidth="7" markerHeight="7" refX="6.8" refY="3.5"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <use xlink:href="#tip" fill="#667586"/>
+    </marker>
+    <path id="state" d="M0 0h132v22H0Z M22 0v22m22-22v22m22-22v22m22-22v22m22-22v22"
+          fill="none" stroke="#8592a0" stroke-width="1.15"/>
+    <g id="sae" stroke-width="1.55" stroke-linejoin="round">
+      <path d="M0 0l28 11v16L0 38Z M68 0 40 11v16l28 11Z M28 11h12v16H28Z"/>
+      <path d="M28 16.3h12m-12 5.4h12" fill="none" stroke-width="1.05"/>
+    </g>
+    <g id="sae-pos" fill="#e1eff5" stroke="#1d6284"><use xlink:href="#sae"/></g>
+    <g id="sae-neg" fill="#f8eadd" stroke="#a44d25"><use xlink:href="#sae"/></g>
+    <path id="beta-skew" d="M0 0C4-19 9-29 14-34S22-46 27-46
+                            S36-42 41-35C55-15 69-4 96-1 113 0 132 0 146 0"/>
+  </defs>
+
+  <rect width="1064" height="240" fill="#fff"/>
+
+  <g transform="translate(0 -170)">
+    <!-- Campaign state and two forward passes through the fixed networks -->
+    <text class="label positive" x="43" y="232">Opened <tspan class="math var">x</tspan>⁺</text>
+    <g transform="translate(43 242)">
+      <path d="M44 0h22v22H44Z M110 0h22v22h-22Z" fill="#1d6284"/>
+      <use xlink:href="#state"/>
+    </g>
+    <g transform="translate(43 331)">
+      <path d="M0 0h22v22H0Z M88 0h22v22H88Z" fill="#a44d25"/>
+      <use xlink:href="#state"/>
+      <rect x="47" y="3" width="16" height="16" rx="1.5" fill="none"
+            stroke="#a44d25" stroke-width="1.25" stroke-dasharray="3 2"/>
+    </g>
+    <text class="label negative" x="43" y="376">Unopened sends <tspan class="math var">x</tspan>⁻</text>
+    <path class="loop" d="M98 326v-57"/>
+    <text class="muted" x="109" y="303">Delayed open</text>
+
+    <path class="pos-link" d="M180 253h51"/>
+    <path class="neg-link" d="M180 342h51"/>
+    <use xlink:href="#sae-pos" x="236" y="234"/>
+    <use xlink:href="#sae-neg" x="236" y="323"/>
+    <text class="label positive" x="270" y="207" text-anchor="middle">Fixed SAE⁺</text>
+    <text class="muted" x="270" y="226" text-anchor="middle">Fit on <tspan class="var">X</tspan></text>
+    <text class="label negative" x="270" y="294" text-anchor="middle">Fixed SAE⁻</text>
+    <text class="muted" x="270" y="313" text-anchor="middle">Fit on <tspan class="var">S</tspan> − <tspan class="var">X</tspan></text>
+    <path class="pos-link" d="M309 253h42v31h28"/>
+    <path class="neg-link" d="M309 342h42v-26h28"/>
+    <text class="math positive" x="328" y="242" text-anchor="middle"><tspan class="var">z</tspan>⁺</text>
+    <text class="math negative" x="328" y="330" text-anchor="middle"><tspan class="var">z</tspan>⁻</text>
+
+    <rect class="card" x="382" y="266" width="176" height="68" rx="5"/>
+    <text class="label" x="470" y="291" text-anchor="middle">Campaign score</text>
+    <text class="math" x="470" y="317" text-anchor="middle" style="font-size: 17px">σ(γ[(1−ρ)<tspan class="positive"><tspan class="var">z</tspan>⁺</tspan>−ρ<tspan class="negative"><tspan class="var">z</tspan>⁻</tspan>])</text>
+    <path class="link" d="M558 300h16v42h51"/>
+    <text class="math" x="590" y="333" text-anchor="middle"><tspan class="var">f</tspan><tspan class="var sub">j</tspan></text>
+
+    <!-- Independent score factors -->
+    <text class="muted" x="719" y="190" text-anchor="middle">Single-open influence <tspan class="var">p</tspan><tspan class="var sub">j</tspan></text>
+    <path class="cached" d="M719 197v18"/>
+    <text class="muted" x="591" y="229" text-anchor="end">Recent open rate <tspan class="var">φ</tspan><tspan class="var sub">j</tspan></text>
+    <path class="cached" d="M597 223h9v84h19"/>
+    <rect class="card" x="628" y="218" width="182" height="58" rx="5"/>
+    <text class="label" x="719" y="241" text-anchor="middle">Value of an open</text>
+    <text class="math" x="719" y="263" text-anchor="middle"><tspan class="var">u</tspan><tspan class="var sub">j</tspan> = 1 − β<tspan class="var sub">r</tspan> + β<tspan class="var sub">r</tspan><tspan class="var">p</tspan><tspan class="var sub">j</tspan></text>
+    <rect class="card" x="628" y="293" width="182" height="64" rx="5"/>
+    <text class="label" x="719" y="318" text-anchor="middle">Opening propensity</text>
+    <text class="math" x="719" y="343" text-anchor="middle">π<tspan class="var sub">j</tspan> = α<tspan class="var sub">r</tspan>φ<tspan class="var sub">j</tspan> + (1−α<tspan class="var sub">r</tspan>)<tspan class="var">f</tspan><tspan class="var sub">j</tspan></text>
+    <path class="link" d="M810 248h29v23"/>
+    <path class="link" d="M810 325h29v-23"/>
+    <circle cx="839" cy="286" r="12" fill="#39495b"/>
+    <path d="m835 282 8 8m-8 0 8-8" stroke="#fff" stroke-width="1.65" stroke-linecap="round"/>
+    <path class="link" d="M851 286h33"/>
+    <text class="math" x="868" y="274" text-anchor="middle"><tspan class="var">s</tspan><tspan class="var sub">j</tspan></text>
+
+    <!-- Beta draws and the campaign feedback loop -->
+    <text class="label" x="962" y="224" text-anchor="middle">Thompson sampling</text>
+    <text class="math" x="968" y="246" text-anchor="middle" style="font-size: 17px">Beta(<tspan class="var">Gs</tspan><tspan class="var sub">j</tspan>, <tspan class="var">G</tspan>(1−<tspan class="var">s</tspan><tspan class="var sub">j</tspan>))</text>
+    <g transform="translate(894 315)">
+      <g stroke-width="1.65" fill-opacity=".09">
+        <use xlink:href="#beta-skew" fill="#71879b" stroke="#71879b"/>
+        <path d="M0 0C20 0 31-6 47-20 59-30 67-34 73-34
+                 S85-31 92-26C110-12 119 0 146 0" fill="#476986" stroke="#476986"/>
+        <use xlink:href="#beta-skew" transform="translate(146) scale(-1 1)"
+             fill="#253e55" stroke="#253e55"/>
+      </g>
+      <path d="M41-35V0 M92-26V0 M132-34V0" fill="none" stroke="#667586"
+            stroke-width="1.1" stroke-dasharray="3 3"/>
+      <path d="M0 0h147" stroke="#39495b" stroke-width="1.2"/>
+      <circle cx="41" r="3.7" fill="#fff" stroke="#39495b" stroke-width="1.35"/>
+      <circle cx="92" r="4.3" fill="#39495b" stroke="#fff" stroke-width="1"/>
+      <circle cx="132" r="4.3" fill="#39495b" stroke="#fff" stroke-width="1"/>
+    </g>
+    <text x="968" y="342" text-anchor="middle">Send to top <tspan class="var">k</tspan></text>
+    <text class="muted" x="961" y="364" text-anchor="middle">Rank rest at deadline</text>
+    <path class="loop" d="M1030 337h14v62H22v-57h17"/>
+    <path class="loop" d="M22 342v-89h17"/>
+    <circle cx="22" cy="342" r="2.7" fill="#667586"/>
+    <text class="muted" x="531" y="391" text-anchor="middle">New sends and observed opens</text>
+  </g>
+</svg>
