@@ -19,7 +19,6 @@ from email_outreach.sae_based_mab.dataset import (AutoencoderDataset,
 from email_outreach.sae_based_mab.sae import ShallowAutoencoder
 from email_outreach.sae_based_mab.template_weight import (
     AbstractTemplateWeight, TemplateWeightFactory)
-from email_outreach.utils.constants import ROOT_FOLDER
 
 logger = logging.getLogger(__name__)
 
@@ -46,22 +45,23 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
 
         self._naive_f_partial: torch.Tensor | None = None
 
-        # self.pi_scores = []
-        # self.u_scores = []
-
     @property
     def autoencoder(self) -> ShallowAutoencoder:
         if self._autoencoder is None:
             raise ValueError("Autoencoder not fitted yet")
         return self._autoencoder
 
+    @property
+    def negative_autoencoder(self) -> ShallowAutoencoder:
+        if self._negative_autoencoder is None:
+            raise ValueError("This model has no fitted negative autoencoder")
+        return self._negative_autoencoder
+
     def fit(
         self,
         train: AutoencoderDataset,
         val: AutoencoderDataset | None = None,
     ) -> None:
-
-        # save_train_X(train)
 
         super().fit(train, val)
 
@@ -100,9 +100,6 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
                 positive_weight=self.config.negative_feedback_params["negative_weight"],
             )
 
-            # np.save(ROOT_FOLDER / "additional_data" / "proj" / "neg_sae_D.npy", self._negative_autoencoder.D.detach().numpy())
-            # np.save(ROOT_FOLDER / "additional_data" / "proj" / "neg_sae_E.npy", self._negative_autoencoder.E.detach().numpy())
-
         self.autoencoder.fit(
             PositiveAutoencoderDataset(train, noise=self.config.noise, legacy=self.config.legacy_sae),
             val=PositiveAutoencoderDataset(val) if val is not None else None,
@@ -112,12 +109,6 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
             weight_decay=self.config.wd,
             positive_weight=self.config.positive_weight,
         )
-
-        # np.save(ROOT_FOLDER / "additional_data" / "proj" /"sae_D.npy", self.autoencoder.D.detach().numpy())
-        # np.save(ROOT_FOLDER / "additional_data" / "proj" /"sae_E.npy", self.autoencoder.E.detach().numpy())
-        #
-        # np.save(ROOT_FOLDER / "additional_data" / "proj" /"X_pos.npy", self._train.opens)
-        # np.save(ROOT_FOLDER / "additional_data" / "proj" /"X_neg.npy", self._train.non_opens)
 
         logger.info("Autoencoder fitted")
 
@@ -186,7 +177,6 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
             for user, score in zip(already_sent, already_scored):
                 metrics[user].prediction = score
 
-            # save_pi_u(self.pi_scores, self.u_scores)
             all_metrics.extend(metrics)
 
         self.calculated_metrics = all_metrics
@@ -216,12 +206,13 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
 
     # ===== p =====
     @cached_property
-    def p_score(self) -> torch.Tensor:
+    def influence_statistics(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Mean and population variance over the other recipients in one pass."""
         batch_size = 256
         input_dim = self._train.num_users
         if input_dim == 1:
             # There are no other recipients to influence.
-            return torch.zeros(1)
+            return torch.zeros(1), torch.zeros(1)
 
         all_averages = []
         all_variances = []
@@ -242,12 +233,11 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
             all_averages.append(averages)
             all_variances.append(variances)
 
-        all_averages = torch.cat(all_averages)
-        all_variances = torch.cat(all_variances)
+        return torch.cat(all_averages), torch.cat(all_variances)
 
-        # max_p_sigma_rows(self.autoencoder, all_averages, all_variances)
-        # max_p_rank_flip_sigma_row(self.autoencoder, all_averages, all_variances)
-
+    @cached_property
+    def p_score(self) -> torch.Tensor:
+        all_averages, all_variances = self.influence_statistics
         match self.config.p_type:
             case "mean":
                 return all_averages
@@ -280,6 +270,19 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
 
         return normalized_f
 
+    def feedback_logits(
+        self, results: torch.Tensor, sent_indices: list[int]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Evaluate both channels on the observations available before selection."""
+        sent_tensor = torch.as_tensor(sent_indices, dtype=torch.long)
+        unopened = sent_tensor[results[sent_tensor] == 0]
+        negative_results = torch.zeros_like(results)
+        negative_results[unopened] = 1
+        return (
+            self.autoencoder.predict_logit(results),
+            self.negative_autoencoder.predict_logit(negative_results),
+        )
+
     def non_naive_f(
         self, results: torch.Tensor, sent_indices: list[int]
     ) -> torch.Tensor:
@@ -289,13 +292,7 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
                 self.autoencoder.predict_logit(results) * self.config.f_params["f_confidence"]
             )
         else:
-            sent_tensor = torch.as_tensor(sent_indices, dtype=torch.long)
-            unopened = sent_tensor[results[sent_tensor] == 0]
-            negative_results = torch.zeros_like(results)
-            negative_results[unopened] = 1
-
-            pos_logit = self.autoencoder.predict_logit(results)
-            neg_logit = self._negative_autoencoder.predict_logit(negative_results)
+            pos_logit, neg_logit = self.feedback_logits(results, sent_indices)
             current_f = torch.sigmoid(
                 (
                     (1 - self.config.negative_feedback_params["negative_feedback_ratio"]) * pos_logit
@@ -335,9 +332,6 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
         pi = alpha * phi + (1 - alpha) * f
         u = beta * p + (1 - beta)
         s = pi * u
-
-        # self.pi_scores.append(pi)
-        # self.u_scores.append(u)
 
         return s
 
@@ -445,98 +439,3 @@ class ContextualBanditWithAutoencoder(AbstractContextualModel):
         betas = torch.clamp((1 - s) * G, min=1e-12)
         samples = torch.distributions.Beta(alphas, betas).sample()
         return samples
-
-
-# ===== Additional =====
-
-def save_pi_u(pi_scores: list, u_scores: list):
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / "pi_scores.npy",
-        np.array(pi_scores, dtype=np.float64),
-    )
-
-    print("Saved pi_scores.npy")
-
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / "u_scores.npy",
-        np.array(u_scores, dtype=np.float64),
-    )
-
-    print("Saved u_scores.npy")
-
-def save_train_X(dataset: AutoencoderDataset):
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / "x_train.npy",
-        np.array(dataset.opens, dtype=np.float64),
-    )
-
-    print("Saved x_train.npy")
-
-
-def max_p_sigma_rows(
-    autoencoder: ShallowAutoencoder,
-    all_averages: torch.Tensor,
-    all_variances: torch.Tensor,
-) -> None:
-    max_average_idx = torch.argmax(all_averages)
-    max_average_input = torch.zeros(autoencoder.n)
-    max_average_input[max_average_idx] = 1
-
-    max_average_row = autoencoder.predict(max_average_input)
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / "sigma_max_mean_p.npy",
-        np.array(max_average_row.detach().numpy(), dtype=np.float64),
-    )
-
-    print("Saved sigma_max_mean_p.npy")
-
-    max_var_idx = torch.argmax(all_variances)
-    max_var_input = torch.zeros(autoencoder.n)
-    max_var_input[max_var_idx] = 1
-
-    max_var_row = autoencoder.predict(max_var_input)
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / "sigma_max_var_p.npy",
-        np.array(max_var_row.detach().numpy(), dtype=np.float64),
-    )
-
-    print("Saved sigma_max_var_p.npy")
-
-
-def max_p_rank_flip_sigma_row(
-    autoencoder: ShallowAutoencoder,
-    all_averages: torch.Tensor,
-    all_variances: torch.Tensor,
-):
-    from scipy.stats import rankdata
-
-    mean_ranking = rankdata(-all_averages, method="min")
-    var_ranking = rankdata(-all_variances, method="min")
-
-    rank_flips = torch.abs(torch.tensor(var_ranking - mean_ranking))
-
-    biggest_rank_flip = torch.argmax(rank_flips)
-    biggest_rank_flip_vec = torch.zeros(autoencoder.n)
-    biggest_rank_flip_vec[biggest_rank_flip] = 1
-
-    sigma_row = autoencoder.predict(biggest_rank_flip_vec.unsqueeze(0))
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / f"sigma_max_rank_flip.npy",
-        np.array(sigma_row.detach().numpy(), dtype=np.float64),
-    )
-
-    print("Saved sigma_max_rank_flip.npy")
-
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / f"p_mean_max_rank_flip.npy",
-        np.array(all_averages.detach().numpy(), dtype=np.float64),
-    )
-
-    print("Saved p_mean_max_rank_flip.npy")
-
-    np.save(
-        ROOT_FOLDER / "interpretability" / "data" / f"p_var_max_rank_flip.npy",
-        np.array(4 * all_variances.detach().numpy(), dtype=np.float64),
-    )
-
-    print("Saved p_var_max_rank_flip.npy")

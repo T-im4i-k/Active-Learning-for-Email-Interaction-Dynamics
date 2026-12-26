@@ -3,8 +3,9 @@ import json
 import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,14 @@ from email_outreach.sae_based_mab.metrics import (
 from email_outreach.utils.common_utils import set_seed
 
 logger = logging.getLogger(__name__)
+
+
+def iter_test_cases(split_size: int, repetitions: int) -> Iterator[tuple[int, int, int]]:
+    """Yield (one-based campaign, zero-based repetition, seed) in test order."""
+    gen = np.random.default_rng(43)
+    for repetition in range(repetitions):
+        for campaign in range(1, split_size + 1):
+            yield campaign, repetition, int(gen.integers(0, 2**32 - 1))
 
 
 class AbstractContextualModel(ABC):
@@ -62,8 +71,6 @@ class AbstractContextualModel(ABC):
             experiments_folder
         )
 
-        gen = np.random.default_rng(43)
-
         Parallel(n_jobs=n_jobs, verbose=10)(
             delayed(cls._run_single_test)(
                 sender_id=sender_id,
@@ -72,13 +79,34 @@ class AbstractContextualModel(ABC):
                 experiments_folder=experiments_folder,
                 config=config,
                 repetition=repetition,
-                i=i,
-                current_split_size=current_split_size,
-                seed = int(gen.integers(0, 2**32 - 1))
+                i=campaign - 1,
+                current_split_size=split_size - campaign + 1,
+                seed=seed,
             )
-            for repetition in range(repetitions)
-            for i, current_split_size in enumerate(range(split_size, 0, -1))
+            for campaign, repetition, seed in iter_test_cases(split_size, repetitions)
         )
+
+    @classmethod
+    def fit_test_campaign(
+        cls,
+        sender_id: int,
+        config: ContextualBanditWithAutoencoderConfig,
+        current_split_size: int,
+        seed: int,
+    ) -> tuple[Self, AutoencoderDataset]:
+        """Refit on the expanding history and return the unseen next campaign."""
+        gen = np.random.default_rng(seed)
+        set_seed(int(gen.integers(0, 2**32 - 1)))
+        train, test, *_ = AutoencoderDataset.from_disk_data_split(
+            sender_id,
+            split_sizes=[1, current_split_size - 1],
+            remove_users_below_n_opens=1,
+            seed=int(gen.integers(0, 2**32 - 1)),
+        )
+        model = cls(config=config)
+        # The held-out campaign must never determine when training stops.
+        model.fit(train)
+        return model, test
 
     @classmethod
     def _run_single_test(
@@ -94,23 +122,10 @@ class AbstractContextualModel(ABC):
         seed: int
     ):
 
-        gen = np.random.default_rng(seed)
-        
-        set_seed(int(gen.integers(0, 2**32 - 1)))
-
         logger.info(
             f"Experiment {i + 1}/{split_size} - Repetition {repetition + 1}/{repetitions}"
         )
-        datasets = AutoencoderDataset.from_disk_data_split(
-            sender_id,
-            split_sizes=[1, current_split_size - 1],
-            remove_users_below_n_opens=1, seed = int(gen.integers(0, 2**32 - 1))
-        )
-        train, test = datasets[0], datasets[1]
-        model = cls(config=config)
-        # Refit on all prior campaigns for the configured number of epochs.
-        # The held-out campaign must never determine when training stops.
-        model.fit(train)
+        model, test = cls.fit_test_campaign(sender_id, config, current_split_size, seed)
         metrics: list[ContextualBanditMetrics] = model.predict(test)
 
         current_folder = experiments_folder / (

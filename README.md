@@ -314,6 +314,90 @@ Map each display name to its test version directory and choose one display
 name as the reference. Its summaries pool runs. For paired comparisons, compare the
 campaign means above across versions and report variation across campaigns.
 
+## Export all four interpretability analyses
+
+One export supplies the [negative feedback](src/email_outreach/interpretability/negative_feedback.ipynb),
+[historical engagement](src/email_outreach/interpretability/recency_weighted_phi.ipynb),
+[influence](src/email_outreach/interpretability/var_based_p.ipynb) and
+[score decomposition](src/email_outreach/interpretability/factored_s_score.ipynb)
+notebooks. Run from the repository root with the project environment active
+and the original sender data and `full_model` test results available.
+
+```bash
+# Campaign 1, repetition 0
+python -m email_outreach.interpretability.export_replay
+
+# All ten campaigns and ten repetitions, skipping completed recordings
+python -m email_outreach.interpretability.export_replay --all --n-jobs 2
+
+# A subset using the same ten-campaign split and seed sequence
+python -m email_outreach.interpretability.export_replay --campaigns 1 4 --repetitions 0 3
+```
+
+The exporter refits both networks once per requested replay using the
+archived configuration, expanding history and original test seeds. It saves
+a recording only when every recipient's outcome, eligibility, send stage and
+sampled value match the archived test CSV. The experiment folders remain
+unchanged. The full export takes about 8 GB. Rerun the same command after
+an interruption to resume. The earlier feedback-only files lack checkpoints
+and live in a separate directory.
+
+The defaults are sender 1, version `full_model`, a test split size of ten,
+two workers and four Torch threads per worker. On a smaller machine, set
+`--n-jobs 1`. Keep `--split-size` equal to the original test size when
+selecting a subset. For a mismatch, check the dataset, numerical libraries
+and original worker thread count (`--threads`).
+
+### Read a recording
+
+The notebooks start with one replay. After the full export set
+`CAMPAIGNS = range(1, 11)` and `REPETITIONS = range(10)` to summarize all
+runs. The loader reads history and weights on demand. No fitting or access
+to the original experiment directory is needed for analysis.
+
+```python
+from email_outreach.interpretability.replay_data import load_replay
+
+run = load_replay(1, 0)
+remaining, opened, outstanding = run.state(12)
+f, pi, u = run.factors(12)
+scores = run.data["score"][12, remaining]
+history = run.history()
+columns = run.data["recipient"]
+uniform_rate = history["phi_uniform"][columns]
+positive = run.network("positive")
+x_pos, x_neg = run.inputs(12)
+```
+
+The default root is `src/email_outreach/interpretability/data/1/full_model/`.
+These local files include recipient identifiers and are ignored by Git.
+Each campaign folder, e.g. `campaign_01/`, contains a shared `history.npz`
+and a folder per repetition, e.g. `rep_00/`.
+
+| File | Contents |
+| --- | --- |
+| `history.npz` | Historical campaign indices, user IDs in training column order, bit-packed sends and opens, weighted and uniform send-normalized rates |
+| `rep_00/replay.npz` | Decision arrays, run configuration, seeds and archive verification |
+| `rep_00/positive_sae.pt`, `rep_00/negative_sae.pt` | Fitted state dictionaries including LayerNorm, loaded on CPU in evaluation mode |
+
+`run.data` aligns the following arrays to the eligible audience. Use
+`recipient` to index the training history or network outputs. Training
+columns can change across campaigns. Use `history["user_ids"]` to link them.
+
+| Arrays | Meaning |
+| --- | --- |
+| `recipient`, `phi`, `p_mean`, `p_var` | Training column, weighted rate, mean influence and four times population variance. Both influence measures exclude the opener. The loader exposes `p_var` as `p`. |
+| `send_stage`, `sample` | Selection stage and sampled value. The final stage denotes the ranking of all remaining recipients. |
+| `open_stage` | First decision where an open was observed, or −1 if still unobserved by the deadline |
+| `alpha`, `beta` | Coefficients by decision, including the final ranking |
+| `z_pos`, `z_neg`, `score` | Both logits and deterministic scores before sampling, indexed by stage and recipient |
+| `eventual_open`, `delay_minutes` | Historical labels and simulated waiting times. These are simulator diagnostics and must stay out of scoring. |
+
+At stage `r`, rank only recipients with `send_stage >= r`. The positive
+channel contains recipients with `0 <= open_stage <= r`. Earlier sends
+outside this set form the negative channel. The loader checks reconstructed
+scores against the recorded values in `run.factors(r)`.
+
 ## Development
 
 `make check` checks formatting, lint and types. Run the local unit tests
