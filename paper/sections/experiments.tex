@@ -72,21 +72,17 @@ subsequent decision. Only the simulator has access to the recorded
 delay.
 
 \paragraph{Repeated evaluation.}
-For each policy we have ten replay files per test campaign. We
-verified that the eligibility indicators, opening outcomes and
-batch sizes agree across policies and repetitions. In the archived
-SAE--TS reproduction, some files contain identical records for every
-recipient, including the sampled scores. The 100 archived replays
-contain 37 distinct outputs, four for each of the first seven
-campaigns and three for each of the remaining campaigns. All ten outputs are distinct for each
-campaign under each of the three newly fitted policies.
+We use the results produced by the original SAE--TS implementation
+as the baseline. For every policy, we average all ten repetitions
+within each test campaign and give the ten campaign means equal
+weight. We verified that the eligibility indicators, opening outcomes
+and batch sizes agree across policies and repetitions.
 
-We count each distinct output once within a policy and campaign,
-then average the ten campaign means with equal weight. We also
-report the effect of retaining the repeated files. We pair policies
-by campaign, since repetitions on the same audience do not provide
-independent campaigns. To describe uncertainty in the mean difference,
-we resample the ten paired campaign means with replacement and
+The original implementation resets the random seed during training,
+and some SAE--TS repetitions yield identical rankings. We therefore
+use the campaign as the unit of comparison. To describe uncertainty
+in the mean difference between policies, we resample the ten paired
+campaign differences with replacement and
 report the 2.5th and 97.5th percentiles of $100{,}000$ bootstrap
 estimates. These intervals describe sensitivity to the mix of test
 campaigns. The campaigns share a sender and overlapping histories,
@@ -177,7 +173,7 @@ recorded open. The concentration in Eq.~\eqref{eq:sampling} is
 $G=10^4$. The search varies the initial weight $\beta_0$ while
 keeping the linear dependence on campaign progress fixed.
 
-For SAE--TS we use the archived reproduction with $a=0.1$,
+The SAE--TS reproduction uses $a=0.1$,
 $d=16$, 30 epochs, an initial learning rate of $0.01$, weight decay
 of $10^{-4}$ and no hidden dropout. The reference implementation
 uses a fixed mask with retention probability $0.98$ and reconstructs

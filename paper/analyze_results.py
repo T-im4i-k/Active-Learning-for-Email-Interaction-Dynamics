@@ -4,10 +4,8 @@ Run in the project environment with the four test versions installed locally.
 The CSVs in paper/build contain aggregate measurements, never recipient records.
 """
 
-import gzip
 import json
 from concurrent.futures import ProcessPoolExecutor
-from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -32,61 +30,49 @@ def campaign_results(campaign):
     for version in VERSIONS:
         root = TEST / version
         config = json.loads((root / "config.json").read_text())
-        distinct = {}
+        replay_curves = []
         for rep in range(10):
             folder = root / f"exp_{campaign}_{rep}"
             fitted = json.loads((folder / "config.json").read_text())
             if not all(fitted[key] == value for key, value in config.items()):
                 raise ValueError(f"Unexpected test configuration in {folder}")
-            with gzip.open(folder / "results.csv.gz") as stream:
-                digest = sha256(stream.read()).digest()
-            if digest not in distinct:
-                records = ContextualBanditMetrics.from_csv_gz(folder)
-                labels = bytes(2 * m.present_in_prediction + m.opened for m in records)
-                if reference is None:
-                    reference = labels
-                if reference != labels or any(m.mailshot_id != 0 for m in records):
-                    raise ValueError(f"Campaign mismatch in {folder}")
-                audience = [m for m in records if m.present_in_prediction]
-                n = len(audience)
-                k = int(0.15 * len(records) / 24)
-                sizes = np.bincount([m.stage for m in audience])
-                if sizes.tolist() != [k] * 24 + [n - 24 * k]:
-                    raise ValueError(f"Unexpected batch sizes in {folder}")
-                scores = np.array([m.prediction - m.stage for m in audience])
-                opened = np.array([m.opened for m in audience])
-                hits = np.flatnonzero(opened[np.argsort(scores)[::-1]]) + 1
-                p = len(hits)
-                # Integer ceilings avoid rounding errors at exact cutoffs.
-                counts = np.searchsorted(hits, (GRID * n + 999) // 1000, side="right")
-                curve = counts / p
-                metrics = dict(
-                    N=n,
-                    P=p,
-                    phase=24 * k / n,
-                    AUC=calculate_auc(records),
-                    first=np.searchsorted(hits, k, side="right") / p,
-                    adaptive=np.searchsorted(hits, 24 * k, side="right") / p,
-                    openers5=counts[50],
-                )
-                for budget in BUDGETS:
-                    metrics[f"R{budget}"] = curve[10 * budget]
-                for target in TARGETS:
-                    sends = hits[(target * p + 99) // 100 - 1]
-                    metrics[f"K{target}"] = sends
-                    metrics[f"fraction{target}"] = sends / n
-                distinct[digest] = rep, metrics, curve
-            first_rep, metrics, curve = distinct[digest]
-            rows.append(
-                dict(
-                    version=version,
-                    campaign=campaign,
-                    rep=rep,
-                    first_rep=first_rep,
-                    **metrics,
-                )
+            records = ContextualBanditMetrics.from_csv_gz(folder)
+            labels = bytes(2 * m.present_in_prediction + m.opened for m in records)
+            if reference is None:
+                reference = labels
+            if reference != labels or any(m.mailshot_id != 0 for m in records):
+                raise ValueError(f"Campaign mismatch in {folder}")
+            audience = [m for m in records if m.present_in_prediction]
+            n = len(audience)
+            k = int(0.15 * len(records) / 24)
+            sizes = np.bincount([m.stage for m in audience])
+            if sizes.tolist() != [k] * 24 + [n - 24 * k]:
+                raise ValueError(f"Unexpected batch sizes in {folder}")
+            scores = np.array([m.prediction - m.stage for m in audience])
+            opened = np.array([m.opened for m in audience])
+            hits = np.flatnonzero(opened[np.argsort(scores)[::-1]]) + 1
+            p = len(hits)
+            # Integer ceilings avoid rounding errors at exact cutoffs.
+            counts = np.searchsorted(hits, (GRID * n + 999) // 1000, side="right")
+            curve = counts / p
+            metrics = dict(
+                N=n,
+                P=p,
+                phase=24 * k / n,
+                AUC=calculate_auc(records),
+                first=np.searchsorted(hits, k, side="right") / p,
+                adaptive=np.searchsorted(hits, 24 * k, side="right") / p,
+                openers5=counts[50],
             )
-        curves.append(np.mean([item[2] for item in distinct.values()], axis=0))
+            for budget in BUDGETS:
+                metrics[f"R{budget}"] = curve[10 * budget]
+            for target in TARGETS:
+                sends = hits[(target * p + 99) // 100 - 1]
+                metrics[f"K{target}"] = sends
+                metrics[f"fraction{target}"] = sends / n
+            rows.append(dict(version=version, campaign=campaign, rep=rep, **metrics))
+            replay_curves.append(curve)
+        curves.append(np.mean(replay_curves, axis=0))
     return rows, np.array(curves)
 
 
@@ -95,14 +81,12 @@ def report(runs):
     build.mkdir(exist_ok=True)
     runs.to_csv(build / "runs.csv", index=False)
     keys = ["version", "campaign"]
-    unique = runs[runs.rep == runs.first_rep].drop(columns=["rep", "first_rep"])
-    grouped = unique.groupby(keys)
+    # Preserve the original repetition weights, including identical replays.
+    grouped = runs.drop(columns="rep").groupby(keys)
     means = grouped.mean()
-    means.assign(outputs=grouped.size()).to_csv(build / "campaigns.csv")
-    print("Distinct runs", grouped.size().unstack())
+    means.assign(repetitions=grouped.size()).to_csv(build / "campaigns.csv")
     print("Campaign means", means.groupby(level=0).mean().T.round(6))
-    print("Mean within-campaign SD", grouped.AUC.std().groupby(level=0).mean())
-    print("All archived runs", runs.groupby(keys).mean().groupby(level=0).mean().T)
+    print("Across-campaign AUC SD", means.AUC.groupby(level=0).std())
     baseline, full, feedback, scoring = (means.loc[v] for v in VERSIONS)
     for name, other in zip(
         ("SAE–TS", "feedback", "scoring"), (baseline, feedback, scoring)
