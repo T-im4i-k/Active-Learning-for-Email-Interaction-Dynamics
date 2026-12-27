@@ -86,12 +86,12 @@
 
     <rect class="card" x="382" y="266" width="176" height="68" rx="5"/>
     <text class="label" x="470" y="291" text-anchor="middle">Campaign score</text>
-    <text class="math" x="470" y="317" text-anchor="middle" style="font-size: 17px">σ(γ[(1−ρ)<tspan class="positive"><tspan class="var">z</tspan>⁺</tspan>−ρ<tspan class="negative"><tspan class="var">z</tspan>⁻</tspan>])</text>
+    <text class="math" x="470" y="317" text-anchor="middle" style="font-size: 17px">σ<tspan class="var sub">γ</tspan>((1−ρ)<tspan class="positive"><tspan class="var">z</tspan>⁺</tspan>−ρ<tspan class="negative"><tspan class="var">z</tspan>⁻</tspan>)</text>
     <path class="link" d="M558 300h16v42h51"/>
     <text class="math" x="590" y="333" text-anchor="middle"><tspan class="var">f</tspan><tspan class="var sub">j</tspan></text>
 
     <!-- Independent score factors -->
-    <text class="muted" x="719" y="190" text-anchor="middle">Single-open influence <tspan class="var">p</tspan><tspan class="var sub">j</tspan></text>
+    <text class="muted" x="719" y="190" text-anchor="middle">Open informativeness <tspan class="var">p</tspan><tspan class="var sub">j</tspan></text>
     <path class="cached" d="M719 197v18"/>
     <text class="muted" x="591" y="229" text-anchor="end">Recent open rate <tspan class="var">φ</tspan><tspan class="var sub">j</tspan></text>
     <path class="cached" d="M597 223h9v84h19"/>

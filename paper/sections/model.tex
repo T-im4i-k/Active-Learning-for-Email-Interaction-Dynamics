@@ -3,249 +3,144 @@
 
 \subsection{Model overview}
 
-Our model uses two sources of evidence about the new campaign and
-distinguishes two reasons for selecting a recipient. The evidence
-consists of observed opens and sends for which an open is still
-outstanding. Selecting a recipient can yield an open directly and can
-also help discriminate among the remaining candidates.
-Figure~\ref{fig:pipeline} shows how these considerations enter a
-single policy.
+Our model uses two shallow autoencoders to learn from campaign feedback
+and a revised bandit score to decide whom to contact. Before the campaign,
+we train the positive SAE on historical opens and the negative SAE on
+historical non-opens. We also compute a recency-weighted open rate for
+each recipient and use the positive SAE to estimate how informative an
+open from that recipient would be. Both networks and these historical
+quantities remain fixed during the campaign.
+
+At each decision, the two SAEs process the current patterns of opens and
+unanswered sends. The model combines their predictions with the recent
+open rate to estimate opening propensity. The arm score multiplies this
+propensity by the value of an open, which includes the direct reward and
+the potential to guide later selections. As opens accumulate, the model
+relies more on campaign feedback. As fewer selections remain, it gives
+less weight to informativeness. Thompson sampling uses the resulting
+scores to select the next batch (Fig.~\ref{fig:pipeline}).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
-\caption{Dual-channel recipient selection during a campaign. The fixed
-autoencoders were fitted on historical opens $X$ and non-opens $S-X$.
-The recent open rate $\phi_j$ comes from historical sends and opens,
-and influence $p_j$ comes from the positive autoencoder's response to
-an isolated open. A delayed open moves the recipient from the unopened
-row to the opened row. Unsent recipients are blank in both rows. The
-history weight $\alpha_r$ falls as opens accumulate, and the influence
-weight $\beta_r$ reaches zero at the deadline. Filled markers denote
-the largest Beta draws selected for the next batch.}
+\caption{Recipient selection at a campaign decision. A delayed open
+moves a recipient from the negative input to the positive input. The
+campaign score combines both SAE logits through the scaled sigmoid
+$\sigma_\gamma$. The selection score multiplies opening propensity by
+the value of an open. Filled markers denote the largest sampled scores.}
 \label{fig:pipeline}
 \end{figure*}
-
-Before the campaign begins, we fit two SAEs to the same historical
-campaigns, one for each type of feedback. We also compute a historical
-open rate $\phi_j$ and an influence score $p_j$ for each recipient.
-These quantities and the network parameters remain fixed throughout
-the campaign. At each decision, two forward passes yield a
-campaign-specific score $f_j(r)$ for each candidate. The selection rule
-combines this score with $\phi_j$ to estimate opening propensity and
-uses $p_j$ to account for the potential value of an open to subsequent
-decisions.
 
 \subsection{Learning from positive and negative feedback}
 \label{sec:feedback}
 
-\paragraph{Historical feedback.}
-We separate the send history into two matrices,
+\paragraph{Training.}
+The positive SAE learns from historical opens, and the negative SAE
+learns from sends with no recorded open. The training matrices are
 \begin{equation}
   X^+=X,\qquad X^-=S-X.
   \label{eq:channels}
 \end{equation}
-An open is encoded as $(1,0)$, a sent message with no recorded open
-as $(0,1)$, and an unsent message as $(0,0)$. Thus the negative
-channel contains only events for which the sender has a record of
-contact. Taking the complement of the open matrix alone would also
-assign negative feedback to recipients who were outside the audience.
+Unsent messages are zero in both channels. Both networks follow the
+architecture in Section~\ref{sec:baseline} and use denoising to
+reconstruct complete rows from randomly masked inputs
+\citep{wu2016collaborative}. We retain the weighted binary cross-entropy
+of SAE--TS, with weights $w_+$ and $w_-$ for one-valued targets in the
+respective channels.
 
-\paragraph{Training.}
-We fit two SAEs with the architecture in Section~\ref{sec:baseline},
-with separate parameters and a common bottleneck dimension. For channel
-$c\in\{+,-\}$, let $x=X^c_{i:}$ be a training row. We independently
-mask each input coordinate with probability $\eta$ to obtain
-$\tilde x$, drawing a new mask on each presentation. The reconstruction
-target is the complete row $x$. This denoising objective exposes the
-network to partial observations of historical campaigns
-\citep{wu2016collaborative}. With $\hat x_j=[f_{\mathrm{SAE}}^c(\tilde x)]_j$,
-the loss for one row is
-\begin{equation}
-  \mathcal L_c=-\frac{1}{m}\sum_{j=1}^m
-  \left[w_c x_j\log\hat x_j+(1-x_j)\log(1-\hat x_j)\right].
-  \label{eq:loss}
-\end{equation}
-The weight $w_c$ applies to ones in the respective channel. In
-particular, $w_-$ controls the reconstruction cost of missing a
-historical non-open. All coordinates enter each loss, including the
-zeros for unsent messages. The distinction between an unsent and an
-unopened message is carried by the pair of representations.
-
-\paragraph{Provisional feedback during a campaign.}
-Immediately before decision $r$, we construct two state vectors,
+\paragraph{Campaign feedback.}
+Before decision $r$, the positive state records observed opens and the
+negative state records unanswered sends.
 \begin{align}
   x^+_j(r)&=\mathbf{1}\{j\in\mathcal O_r\},\nonumber\\
   x^-_j(r)&=\mathbf{1}\{j\in\mathcal A_r\setminus\mathcal O_r\}.
   \label{eq:states}
 \end{align}
-Consider a recipient who receives the message in the first batch and
-opens it between the second and third decisions. The first update
-places the recipient in $x^-$. At the next update, the recipient
-leaves $x^-$ and enters $x^+$. The current state therefore counts
-each contact exactly once, even when several decisions intervene
-before the open.
+As soon as an open is recorded, it replaces the provisional negative
+observation for that recipient.
 
 \paragraph{Joint inference.}
-Each network processes its entire state vector in a single forward
-pass. Let $z^+_j(r)$ and $z^-_j(r)$ denote the logits for recipient $j$
-from the positive SAE on $x^+(r)$ and the negative SAE on $x^-(r)$,
-respectively. The first predicts an open and
-the second predicts a non-open. We orient both toward the opening
-outcome by reversing the sign of the latter and combine them before
-applying the sigmoid,
+Each SAE processes its full input vector. Let $z^+_j(r)$ and $z^-_j(r)$
+be the resulting logits for recipient $j$ from the positive and negative
+SAEs, respectively. We subtract the negative logit to express its
+contribution in terms of opening.
 \begin{equation}
-  f_j(r)=\sigma\!\left(\gamma\left[(1-\rho)z^+_j(r)
-                      -\rho z^-_j(r)\right]\right).
+  f_j(r)=\sigma_\gamma\bigl((1-\rho)z^+_j(r)-\rho z^-_j(r)\bigr).
   \label{eq:feedback}
 \end{equation}
-Here $\rho\in[0,1]$ sets the contribution of the negative channel
-and $\gamma>0$ scales the combined logit. Holding the positive logit
-fixed, a larger predicted tendency to leave the message unopened
-lowers $f_j(r)$ whenever $\rho>0$. A negative logit from the second
-network can instead raise the score. The effect therefore depends
-on which recipients have yet to respond.
-
-The two parameters serve different purposes. The mixing weight $\rho$
-allows for differences in the frequency and reliability of the two
-types of feedback. A historical non-open is observed at the end of
-the recording period, whereas an online non-open may last only until
-the next decision. The scale $\gamma$ controls the spread of scores
-around $1/2$, as in temperature scaling \citep{guo2017calibration}.
-We select it for ranking performance. Neither the weighted
-reconstruction loss nor this choice of scale guarantees calibrated
-probabilities.
-
-Setting $\rho=0$ retains a forward pass on the full vector of opens.
-Even with $\gamma=1$, this generally differs from the average of
-single-opener predictions in Eq.~\eqref{eq:mean-f}. The distinction
-provides a way to isolate the contribution of negative feedback while
-holding the treatment of positive feedback fixed.
+The mixing weight $\rho\in[0,1]$ controls how much the negative channel
+contributes. We define $\sigma_\gamma(v):=\sigma(\gamma v)$, where
+$\gamma>0$ controls the spread of the campaign scores
+\citep{guo2017calibration}. Setting $\rho=0$ gives a reference using
+joint inference on observed opens alone.
 
 \subsection{Recipient scoring}
 \label{sec:scoring}
 
-The choice of whom to contact next depends on how likely each
-recipient is to open and how useful that observation could be. We
-represent opening propensity by $\pi_j(r)$ and the relative value
-assigned to an open by $u_j(r)$. Their product determines the arm
-score,
+The arm score is the product of opening propensity $\pi_j(r)$ and the
+value $u_j(r)$ assigned to an open.
+\begin{equation}
+  s_j(r)=\pi_j(r)\,u_j(r).
+  \label{eq:score}
+\end{equation}
+Propensity combines the historical open rate $\phi_j$ with the current
+campaign score $f_j(r)$. The value of an open combines a common direct
+reward of one with the recipient's informativeness $p_j$.
 \begin{equation}
   \begin{aligned}
-    s_j(r)&=\pi_j(r)\,u_j(r),\\
     \pi_j(r)&=\alpha_r\phi_j+(1-\alpha_r)f_j(r),\\
     u_j(r)&=(1-\beta_r)+\beta_r p_j.
   \end{aligned}
-  \label{eq:score}
+  \label{eq:score-factors}
 \end{equation}
-The first term of $u_j(r)$ assigns a common direct value of one
-to every open, weighted by $1-\beta_r$. The second term
-differentiates opens by their potential
-to inform later selections. Multiplication makes the weight on
-informativeness proportional to the propensity to obtain the open,
-regardless of whether that propensity comes from historical or
-current evidence. This distinction also clarifies the role of
-non-opens. Once observed, they inform the estimate of propensity.
-The policy assigns prospective information value only to opens.
 
 \paragraph{Recent engagement.}
-To account for changes in engagement, we index campaigns from
-oldest to newest and give recent observations greater weight.
-For a half-life $h>0$, the resulting rate is
+We treat historical campaigns as equally spaced in time, so differences
+in campaign indices represent elapsed time. We index campaigns from
+oldest to newest. For $n>1$, the half-life $h>0$ is measured as a fraction
+of the historical span. The open rate applies the same weights to opens
+and sends.
 \begin{equation}
   \omega_i=2^{-(n-i)/[(n-1)h]},\qquad
   \phi_j=\frac{\sum_{i=1}^n\omega_i X_{ij}}
                {\sum_{i=1}^n\omega_i S_{ij}}.
   \label{eq:recency}
 \end{equation}
-For $n>1$, age is measured as a fraction of the span of campaign
-indices. Thus $h$ describes recency in the sequence of campaigns,
-independently of their spacing in calendar time. Weighting sends in
-the denominator ensures that a period in which the sender omitted a
-recipient contributes no evidence of declining engagement. As
-$h\to\infty$, the rate approaches Eq.~\eqref{eq:base-phi}.
 
 \paragraph{Recipient informativeness.}
-A high mean in Eq.~\eqref{eq:mean-p} can arise when the network
-assigns uniformly high scores to the rest of the audience. Such a
-response gives little guidance about which recipient to select next.
-We instead measure the dispersion of the scores elicited by an
-isolated open. Using the positive SAE to compute $\Sigma$ in
-Eq.~\eqref{eq:sigma}, we define
+We estimate an open's informativeness by how widely it separates the
+predicted scores of other recipients. We compute $\Sigma$ from the
+positive SAE as in Eq.~\eqref{eq:sigma} and use the population variance
+of predictions elicited by an isolated open, excluding the opener.
 \begin{equation}
-  p_j=\frac{4}{m-1}\sum_{i\ne j}
-        \left(\Sigma_{ji}-p^{(0)}_j\right)^2.
+  p_j=4\,\operatorname{Var}_{i\ne j}\bigl(\Sigma_{ji}\bigr).
   \label{eq:influence}
 \end{equation}
-Here $p^{(0)}_j$ denotes the mean of the same off-diagonal entries
-from this network. Both moments exclude the opening recipient.
-Because the entries lie in $[0,1]$, their population variance is
-bounded by $1/4$, giving $p_j\in[0,1]$.
-
-For example, consider two response profiles with mean $1/2$. A
-constant profile at $1/2$ gives $p_j=0$, whereas equal numbers of
-predictions at $0.1$ and $0.9$ give $p_j=0.64$. The second profile
-distinguishes two groups that the mean alone cannot separate.
-Dispersion is a proxy for the ability to differentiate among
-recipients. It need not measure a reduction in uncertainty relative
-to the current ranking, particularly if the groups are already
-well separated.
+The factor of four scales the variance to $[0,1]$, since the predictions
+lie in $[0,1]$.
 
 \paragraph{Adaptive weighting.}
-The amount of evidence available and the number of decisions left
-can evolve quite differently. We therefore define
+In Eq.~\eqref{eq:score-factors}, $\alpha_r$ tracks how much evidence
+the campaign has provided. Before the first open, propensity comes
+entirely from historical engagement. As observed opens accumulate, the
+campaign score receives more weight. The weight $\beta_r$ tracks how
+many opportunities remain to act on information from a new open. We
+reduce it as batches are sent and set it to zero at the deadline.
 \begin{equation}
   \alpha_r=\frac{\kappa}{\kappa+|\mathcal O_r|/m},
   \qquad
   \beta_r=\beta_0\left(1-\frac{r}{b}\right),
   \label{eq:schedules}
 \end{equation}
-with $\kappa>0$ and $\beta_0\in[0,1]$. The fraction of observed openers
-uses the historical population $m$. When that fraction reaches
-$\kappa$, the historical and campaign-specific terms receive equal
-weight. Before the first observed open, $\alpha_r=1$ and propensity
-depends entirely on history. Consequently, outstanding sends can
-affect selection through $f_j(r)$ only once the campaign has elicited
-at least one open.
+The historical and campaign terms receive equal weight when the fraction
+of observed openers in the historical population reaches $\kappa>0$.
+The initial informativeness weight is $\beta_0\in[0,1]$. Unanswered sends
+can affect propensity only after the first observed open.
 
-The linear schedule for $\beta_r$ reflects the fraction of adaptive
-batches remaining. At the first decision the score is
-$\phi_j(1-\beta_0+\beta_0p_j)$. At the final ranking $\beta_b=0$,
-so every recipient has $u_j(b)=1$ and $s_j(b)=\pi_j(b)$. Feedback
-from the last active batch can still change this ranking, even though
-the information value of any further open has vanished.
-
-\paragraph{Effect of an unanswered send.}
-The factorization makes it possible to trace a change in the negative
-channel through to the selection score. Consider two states at the
-same decision with identical openers but different sets of unanswered
-sends. For a recipient $j$ eligible in both states, the difference
-in scores satisfies
-\begin{equation}
-  \Delta s_j(r)=(1-\alpha_r)\,u_j(r)\,\Delta f_j(r).
-  \label{eq:feedback-effect}
-\end{equation}
-Only the negative input changes in Eq.~\eqref{eq:feedback}. Thus a
-change in the negative logit has less effect on the selection score
-when the policy relies heavily on historical engagement. This
-comparison holds the decision time and observed opens fixed. A
-delayed open can also change the positive logit and $\alpha_r$.
-
-\subsection{Online recipient selection}
-\label{sec:selection}
-
-At decision $r$, the sender updates both state vectors, evaluates
-Eq.~\eqref{eq:feedback}, and computes the scores in
-Eq.~\eqref{eq:score}. The sender draws one value per remaining
-candidate using Eq.~\eqref{eq:sampling} and contacts the recipients
-with the largest draws. The selected recipients leave the candidate
-set immediately. Their responses remain observable until the deadline,
-including responses that arrive after several intervening batches.
-
-At the deadline, one last update and draw determine the order of the
-remaining audience. Although the mean of the sampling distribution
-now equals $\pi_j(b)$, the final ranking remains stochastic. The
-policy thus preserves the sampling procedure of
-\citet{zid2025active} throughout. Adaptation within a campaign
-requires only changes to the observed state and the two weights in
-Eq.~\eqref{eq:schedules}.
+\paragraph{Batch selection.}
+At each decision, the policy draws one Beta sample per remaining
+candidate using Eq.~\eqref{eq:sampling} with the arm score in
+Eq.~\eqref{eq:score}. It sends the next batch to the candidates with
+the largest draws. At the deadline the same sampling rule ranks the
+remaining audience using all feedback available by then. Since
+$\beta_b=0$, the final draws use opening propensity as the arm score.

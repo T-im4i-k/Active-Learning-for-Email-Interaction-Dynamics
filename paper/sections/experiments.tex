@@ -182,7 +182,7 @@ uses a fixed mask with retention probability $0.98$ and reconstructs
 the masked input. It zeroes the diagonal before averaging influence
 over all $m$ entries, giving $(m-1)p^{(0)}_j/m$ in the notation of
 Eq.~\eqref{eq:mean-p}. The three searches use the denoising
-objective in Eq.~\eqref{eq:loss} and exclude the diagonal from
+objective in Section~\ref{sec:feedback} and exclude the diagonal from
 influence statistics. The comparison with SAE--TS therefore
 evaluates the complete fitted policies, including differences in
 training.
