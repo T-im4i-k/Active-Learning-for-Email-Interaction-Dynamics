@@ -1,108 +1,75 @@
 \section{Related work}
 \label{sec:related}
 
-\subsection{Email outreach and recipient recommendation}
+\subsection{Active recommendation for email outreach}
 
-Decisions about email outreach range from the frequency of contact
-over a customer relationship to the timing of an individual message.
-\citet{zhang2017email} jointly model opens and purchases to study
-how frequently a retailer should contact customers.
-\citet{araujo2022send} study the choice of sending time for
-marketing emails. Even when that time is fixed, the interval before
-an open can vary across recipients. \citet{sinha2018time} model this
-interval using a survival model with a latent state of engagement.
+Research on email outreach has examined how often to contact customers
+\citep{zhang2017email}, when to send a message \citep{araujo2022send},
+and how long recipients take to open it \citep{sinha2018time}. Active
+recipient selection concerns whom to contact next. The time to open
+matters for this decision because it determines which responses will
+be available when the next batch is chosen.
 
-In active recipient selection, the sender chooses which members of
-a candidate audience to contact next. The delay between sending and
-opening determines which responses will be available when that
-choice is made.
+In interactive collaborative filtering, a recommendation can serve a
+user's current preferences and help refine the next recommendation.
+\citet{zhao2013interactive} combine probabilistic matrix factorization
+with bandit policies for this purpose. Thompson sampling selects an
+action based on a draw from the current posterior \citep{russo2018tutorial},
+and \citet{kawale2015efficient} apply it to online matrix factorization.
 
-\citet{zid2025active} study this problem for a new campaign
-with no initial interactions. Their formulation takes advantage of a
-property of email outreach. The same message goes to many recipients,
-so historical campaigns provide repeated observations of how groups
-of recipients respond to common content. Our work retains this setting
-and its restriction to interaction data. We use the record of sends
-to interpret the absence of an open while a campaign is still active.
+In the email setting studied here, each recipient can be contacted once
+per campaign, so the main value of learning from their response is to
+guide selection of other recipients. Historical campaigns make this
+transfer possible by revealing how different recipients respond to the
+same messages. \citet{zid2025active} capture these associations with a
+fixed shallow autoencoder and derive Thompson sampling distributions
+from recipient scores. We retain this framework and make the weight on
+informativeness depend on how many selections an open can still guide.
 
-\subsection{Active recommendation and multi-armed bandits}
+\subsection{Collaborative filtering from campaign histories}
 
-Interactive collaborative filtering treats a recommendation as both a
-decision and an opportunity to learn. \citet{zhao2013interactive}
-combine probabilistic matrix factorization with bandit policies to
-balance these objectives. \citet{kawale2015efficient} maintain a
-distribution over latent factors using a particle filter and apply
-Thompson sampling to select recommendations. In its Bayesian form,
-Thompson sampling draws a model from the current posterior and acts
-optimally under that draw \citep{russo2018tutorial}.
+Autoencoders learn associations by reconstructing interaction vectors.
+AutoRec uses this approach for rating prediction \citep{sedhain2015autorec},
+and collaborative denoising autoencoders recover interactions from
+corrupted inputs \citep{wu2016collaborative}. The shallow linear model
+of \citet{steck2019ease} prevents direct copying of an input coordinate
+by constraining the diagonal of the reconstruction matrix to zero.
+In email outreach, each vector describes how recipients responded to
+a shared message. This representation lets us use the predictions
+elicited by a single open to assess informativeness and the combined
+pattern of opens and unanswered sends to estimate opening propensity.
+With a nonlinear autoencoder, a prediction from the full pattern of
+opens generally differs from the average of single-opener predictions.
 
-Email outreach changes the role of exploration. Once a recipient has
-received a given message, the sender has no further decision to make
-about sending that message to the same person. Any benefit from
-learning about that recipient must transfer to other recipients before
-the campaign ends. The approach of \citet{zid2025active} makes this
-transfer through a fixed collaborative model and derives sampling
-distributions from recipient scores. We retain this sampling rule and
-make the weight assigned to information transfer depend explicitly on
-the remaining opportunities to use it.
-
-\subsection{Autoencoders for collaborative filtering}
-
-Autoencoders can learn collaborative structure by reconstructing a
-partially observed interaction vector. AutoRec applies this idea to
-rating prediction \citep{sedhain2015autorec}. Collaborative denoising
-autoencoders train on corrupted inputs to recover preferences from
-incomplete histories \citep{wu2016collaborative}. At the other end of
-the architectural spectrum, the shallow linear model of
-\citet{steck2019ease} learns a reconstruction matrix with a zero
-diagonal, ruling out direct copying of each input coordinate.
-
-In the email setting, each input row describes a campaign and each
-coordinate corresponds to a recipient. This orientation permits two
-uses of the same network. Activating one coordinate at a time reveals
-how the network scores other recipients given a single open. Passing
-the observed campaign state through the network produces a prediction
-conditioned on the entire pattern of responses. The distinction matters
-for a nonlinear network, for which averaging predictions obtained from
-individual opens generally gives a different result from processing
-the opens together.
-
-A further distinction concerns the age of historical observations.
 Time-weighted collaborative filtering discounts older interactions
-\citep{ding2005time}, while temporal factor models allow different
-aspects of preference to evolve over time
-\citep{koren2009collaborative}. In our setting, weighting past sends
-and opens provides an estimate of recent engagement that is available
-before the new campaign has elicited any response.
+\citep{ding2005time}, and temporal factor models allow preferences to
+change over time \citep{koren2009collaborative}. We account for changes
+in engagement by weighting recent sends and opens more heavily when
+estimating each recipient's historical open rate. This rate is available
+before the campaign elicits its first response.
 
-\subsection{Implicit negative feedback in recommender systems}
+\subsection{Implicit feedback and delayed responses}
 
-The absence of an interaction is ambiguous. \citet{hu2008implicit}
-distinguish inferred preferences from the confidence associated with
-them, allowing unobserved interactions to carry less weight.
-\citet{liang2016exposure} model exposure as a latent variable, since
-a user may be unaware of an item. Email logs resolve part of this
-ambiguity. The sender knows whether a message was sent to a recipient,
-although the recipient's attention remains unobserved.
+Implicit-feedback recommenders distinguish inferred preferences from
+the confidence placed in them \citep{hu2008implicit}. A missing
+interaction can reflect limited interest or a lack of opportunity to
+interact, motivating models that treat exposure as latent
+\citep{liang2016exposure}. Email logs record whether a message was
+sent, allowing the model to distinguish an unanswered send from a
+message yet to be sent. Whether the recipient saw the message remains
+unknown.
 
-When the system records which items it presented, it can use the
-subset that elicited no response as a distinct source of feedback.
-\citet{xie2020deep} combine implicit and explicit signals of both
-polarities, including impressions without clicks.
-\citet{ivanova2025benefiting} train separate encoders on sequences of
-positive and negative interactions and relate the two representations
-through a contrastive objective. In sequential recommendation these
-sequences describe a user's responses to different items. In an
-email campaign, the two sets of events describe different recipients
-responding to a common message. The inference of interest is how the
-responses of one group affect the ranking of another.
+When exposure is recorded, unanswered contacts can provide a distinct
+signal. \citet{xie2020deep} use impressions without clicks as negative
+feedback, and \citet{ivanova2025benefiting} train separate encoders on
+positive and negative interaction sequences linked through a contrastive
+objective. These sequences describe how an individual user responds to
+different items. In email outreach, both feedback channels describe
+responses to a shared message, and the associations of interest are
+between recipients.
 
-The interpretation of a negative event can also change with time.
-In display advertising, for example, a conversion may occur well after
-the impression that prompted it. \citet{chapelle2014delayed} model
-this delay when estimating conversion probabilities. We address a
-related ambiguity at the point of selection. Each decision uses the
-current set of unanswered sends, from which a recipient is removed
-as soon as an open is observed. This permits the model to revise its
-predictions without estimating a separate distribution of response
-times for each recipient.
+Delayed responses make the status of an unanswered contact provisional.
+In display advertising, \citet{chapelle2014delayed} models conversion
+delays when estimating the probability of conversion. For batch
+selection, we use the feedback available at each decision and update
+the status of an unanswered send when an open arrives.
