@@ -52,15 +52,15 @@ contact. Taking the complement of the open matrix alone would also
 assign negative feedback to recipients who were outside the audience.
 
 \paragraph{Training.}
-We fit two networks of the form in Eq.~\eqref{eq:sae}, with separate
-parameters and a common bottleneck dimension. For channel
+We fit two SAEs with the architecture in Section~\ref{sec:baseline},
+with separate parameters and a common bottleneck dimension. For channel
 $c\in\{+,-\}$, let $x=X^c_{i:}$ be a training row. We independently
 mask each input coordinate with probability $\eta$ to obtain
 $\tilde x$, drawing a new mask on each presentation. The reconstruction
 target is the complete row $x$. This denoising objective exposes the
 network to partial observations of historical campaigns
-\citep{wu2016collaborative}. With $\hat x_j=g^c_j(\tilde x)$, the
-loss for one row is
+\citep{wu2016collaborative}. With $\hat x_j=[f_{\mathrm{SAE}}^c(\tilde x)]_j$,
+the loss for one row is
 \begin{equation}
   \mathcal L_c=-\frac{1}{m}\sum_{j=1}^m
   \left[w_c x_j\log\hat x_j+(1-x_j)\log(1-\hat x_j)\right].
@@ -88,9 +88,9 @@ before the open.
 
 \paragraph{Joint inference.}
 Each network processes its entire state vector in a single forward
-pass. Let $z^+_j(r)$ and $z^-_j(r)$ denote the logits from
-Eq.~\eqref{eq:sae} evaluated on $x^+(r)$ and $x^-(r)$ by their
-respective networks. The first predicts an open and
+pass. Let $z^+_j(r)$ and $z^-_j(r)$ denote the logits for recipient $j$
+from the positive SAE on $x^+(r)$ and the negative SAE on $x^-(r)$,
+respectively. The first predicts an open and
 the second predicts a non-open. We orient both toward the opening
 outcome by reversing the sign of the latter and combine them before
 applying the sigmoid,
