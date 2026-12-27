@@ -1,79 +1,46 @@
 \section{Introduction}
 \label{sec:introduction}
 
-Consider a sender who can contact only a fraction of the intended
-audience for a new email campaign. A natural starting point is to rank
-recipients by how often they opened previous messages. This ranking
-captures persistent differences in engagement, but it gives the same
-priority to a recipient whatever the subject of the new campaign. A
-sender who distributes the message in batches can make a more informed
-choice. The response to the first batch provides evidence about which
-recipients are likely to find this particular message relevant. The
-order in which the sender contacts recipients therefore determines both
-whom the campaign reaches and what the sender can learn in time to
-guide later decisions.
+When a sending budget limits the number of people an email campaign
+can contact, the objective is to reach as many eventual openers as
+possible. Historical engagement provides a starting point for selecting
+recipients for a new campaign. Sending in batches allows those decisions
+to adapt as responses arrive. Each batch can yield opens directly and
+provide evidence about who else is likely to open the message.
 
-\citet{zid2025active} formulate this problem as active recommendation.
-Their model learns associations among recipients from historical email
-opens using a shallow autoencoder (SAE). As a campaign unfolds, the
-model uses the identities of observed openers to update the scores of
-other recipients. A sampling rule based on Thompson sampling (TS)
-selects the next batch. This design is particularly useful when the
-sender has a history of interactions but little information about
-message content or recipient attributes. The network can be trained
-before the campaign begins and reused at every decision.
+\citet{zid2025active} formulate this task as a multi-armed bandit in
+which each recipient is an arm that can be selected once per campaign.
+Their shallow autoencoder (SAE) learns which recipients tend to open the
+same campaigns. The policy scores each candidate by combining a
+historical term, which weights past engagement by the informativeness
+of an open, with a campaign-specific term that averages the model's
+predictions conditioned on individual openers. The policy uses Thompson
+sampling to select the next batch from the remaining candidates. We
+refer to this approach as SAE--TS.
 
-The representation of an ongoing campaign leaves some of the sender's
-information unused. Consider two campaigns with exactly the same set
-of openers so far. In the first, the sender has also contacted several
-members of a group whose responses have historically been similar.
-None has opened the message. In the second, the sender has yet to
-contact anyone in that group. The two campaigns give rise to identical
-vectors of opens, although only the first provides evidence about how
-the other members of the group might respond.
+We propose a recipient selection model that learns from both opens
+and unanswered sends. SAE--TS encodes a sent message that remains
+unopened and an unsent message identically. Our model distinguishes
+these states so that a lack of response can inform scores for the
+remaining audience. We train two shallow autoencoders on historical
+campaigns, one on recorded opens and one on sends with no recorded open.
+At each decision, the networks process the full sets of observed opens
+and unanswered sends, respectively. An unanswered send provides
+provisional negative feedback until an open arrives. The model combines
+the two predictions with recent engagement to estimate opening
+propensity, placing more weight on campaign feedback as opens accumulate.
 
-Interpreting this evidence requires care. A send record establishes
-that the sender attempted contact, but it cannot establish that the
-recipient saw the message. Even an interested recipient may open it
-hours later \citep{sinha2018time}. We use the term \emph{implicit
-negative feedback} for the provisional observation that a sent message
-has no recorded open at the time of a decision. A subsequent open
-supersedes that observation. The question is whether patterns of such
-provisional observations can improve the selection of recipients who
-have yet to be contacted.
+The policy uses this estimate to score recipients for selection. In
+SAE--TS, the weight on historical engagement also determines the
+contribution of informativeness. Historical engagement can still guide
+the final ranking, when an additional open can no longer inform another
+decision. Our model factors the selection score into opening propensity
+and the value assigned to obtaining an open. We use the dispersion of
+predictions for other recipients from an isolated open as a proxy for
+informativeness. Its weight declines as fewer batches remain and reaches
+zero at the deadline. The resulting scores drive Thompson sampling
+throughout the campaign.
 
-We address this question with a dual-channel extension of the SAE--TS
-model. One network learns which recipients tend to open the same
-campaigns. A second learns which recipients tend to leave the same
-campaigns unopened when contacted. At each decision, the two networks
-process the current campaign state and contribute evidence in opposite
-directions to a common score. This construction allows a delayed open
-to change both sources of evidence in a single update.
-
-The value of acting on that evidence also depends on when it becomes
-available. An open early in a campaign can influence many subsequent
-selections. An open after the last selection cannot influence any of
-them. We therefore separate the estimated propensity to open from the
-value assigned to observing an open. The former depends on the
-recipient's recent history and the evidence accumulated in the
-campaign. The latter depends on how strongly the predicted responses
-of other recipients differ when that recipient opens, and on how many
-decisions remain.
-
-Our contribution lies in combining these two mechanisms in a single
-selection policy. The dual-channel representation lets the sender
-revise the evidence about a campaign without retraining either
-network. The factored score lets the policy shift its reliance from
-past engagement to current responses independently of the remaining
-opportunities to learn.
-
-We evaluate the policy by replaying ten successive campaigns from
-the XCampaign dataset \citep{zid2025active}. At a sending budget of
-5\% of the eligible audience, the proposed model reached just over
-half of all eventual openers, an improvement of 16.77 percentage
-points over SAE--TS. The ablations reveal a change in the relative
-importance of the two mechanisms over the course of a campaign.
-Revised scoring accounted for a strong initial ranking even in the
-absence of campaign feedback. The benefit of combining it with
-dual-channel inference emerged as the sender contacted more
-recipients and observed their responses.
+We compare the proposed model with SAE--TS on the XCampaign dataset
+and use ablations to examine how its feedback model and selection rule
+contribute to recall across sending budgets.

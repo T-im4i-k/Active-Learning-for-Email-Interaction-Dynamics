@@ -1,25 +1,16 @@
-In an email campaign with a limited sending budget, the responses of
-the first recipients can help the sender decide whom to contact next.
-Representing a campaign by its opens alone makes it impossible to
-distinguish recipients who have yet to open a sent message from those
-who have yet to be contacted. We extend a shallow autoencoder model
-for active recipient selection to exploit this distinction. Two
-networks learn which recipients tend to open the same campaigns and
-which tend to leave them unopened. During a campaign, each unanswered
-send provides provisional negative feedback. A delayed open transfers
-the recipient from the negative channel to the positive channel.
-The model combines the two networks' predictions with recent
-engagement to estimate opening propensity. A Thompson sampling policy
-uses this estimate together with the potential value of an open for
-later decisions. The weight assigned to this value decreases as the
-deadline approaches. Both networks remain fixed throughout the
-campaign. In an offline evaluation on ten successive campaigns from
-one sender, the proposed policy reached 52.65\% of eventual openers
-after contacting 5\% of the eligible audience, compared with
-35.88\% for the original policy. Mean area under the recall curve
-increased from 0.8914 to 0.9155. An ablation retaining only the
-revised scoring rule reached 52.93\% of openers at the 5\% budget.
-As responses accumulated, the advantage shifted to the full model.
-At budgets of 15\% and 25\% it outperformed this ablation in every
-campaign, with mean gains of 2.24 and 2.56 percentage points,
-respectively.
+Active recipient selection aims to reach as many eventual openers as
+possible within an email campaign's sending budget. We propose a model
+that learns from both opens and unanswered sends to guide successive
+batches. Send records distinguish recipients who have yet to be
+contacted from those whose messages remain unopened. The model treats
+an unanswered send as provisional negative feedback until an open is
+recorded. Two shallow autoencoders learn which recipients tend to open
+the same historical campaigns and which tend to leave them unopened
+when contacted. During a new campaign, each network processes the
+current observations for its type of feedback. The model combines
+their predictions with recent engagement to estimate each remaining
+recipient's opening propensity. The selection score multiplies this
+propensity by a factor that reflects how informative an open would be
+about other recipients' responses. The weight on informativeness
+declines as fewer batches remain. A multi-armed bandit uses the
+resulting scores to select each batch through Thompson sampling.
