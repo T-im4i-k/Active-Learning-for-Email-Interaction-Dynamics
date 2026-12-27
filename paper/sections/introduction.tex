@@ -8,38 +8,44 @@ recipients for a new campaign. Sending in batches allows those decisions
 to adapt as responses arrive. Each batch can yield opens directly and
 provide evidence about who else is likely to open the message.
 
-\citet{zid2025active} formulate this task as a multi-armed bandit in
-which each recipient is an arm that can be selected once per campaign.
-Their shallow autoencoder (SAE) learns which recipients tend to open the
-same campaigns. The policy scores each candidate by combining a
-historical term, which weights past engagement by the informativeness
-of an open, with a campaign-specific term that averages the model's
-predictions conditioned on individual openers. The policy uses Thompson
-sampling to select the next batch from the remaining candidates. We
-refer to this approach as SAE--TS.
+\citet{zid2025active} formulate this task as a multi-armed bandit (MAB).
+Each recipient is an arm that can be selected once per campaign, and
+each open contributes to the reward. A shallow autoencoder (SAE) learns
+which recipients tend to open the same historical campaigns, allowing
+responses from contacted recipients to inform the scores of other arms.
+The score combines a historical term that weights past engagement by
+informativeness with a campaign-specific term that averages predictions
+conditioned on individual openers.
+The policy uses Thompson sampling (TS) to draw a value for each remaining
+recipient from a Beta distribution determined by their score and selects
+the recipients with the largest draws. We refer to this approach as
+SAE--TS.
 
-We propose a recipient selection model that learns from both opens
-and unanswered sends. SAE--TS encodes a sent message that remains
-unopened and an unsent message identically. Our model distinguishes
-these states so that a lack of response can inform scores for the
-remaining audience. We train two shallow autoencoders on historical
-campaigns, one on recorded opens and one on sends with no recorded open.
-At each decision, the networks process the full sets of observed opens
-and unanswered sends, respectively. An unanswered send provides
-provisional negative feedback until an open arrives. The model combines
-the two predictions with recent engagement to estimate opening
-propensity, placing more weight on campaign feedback as opens accumulate.
+We propose a recipient selection model that incorporates provisional
+negative feedback and revises how the bandit scores recipients.
+SAE--TS encodes a sent message with no recorded open and an unsent
+message identically. Our model distinguishes these states so that a
+lack of response after contact can inform predictions for the remaining
+audience. Alongside the positive SAE trained on historical opens, we
+train a negative SAE on historical sends with no recorded open. At each
+decision, the two networks process the current sets of observed opens
+and unanswered sends, respectively. An unanswered send contributes
+provisional negative feedback until a recorded open moves the recipient
+into the positive channel.
 
-The policy uses this estimate to score recipients for selection. In
-SAE--TS, the weight on historical engagement also determines the
-contribution of informativeness. Historical engagement can still guide
-the final ranking, when an additional open can no longer inform another
-decision. Our model factors the selection score into opening propensity
-and the value assigned to obtaining an open. We use the dispersion of
-predictions for other recipients from an isolated open as a proxy for
-informativeness. Its weight declines as fewer batches remain and reaches
-zero at the deadline. The resulting scores drive Thompson sampling
-throughout the campaign.
+Our revised selection rule separates the propensity to open from the
+value of observing an open. At cold start, propensity is based on a
+historical open rate that weights recent campaigns more heavily to
+reflect changes in engagement. The model blends this rate with the two
+SAEs' predictions, giving campaign evidence more weight as opens
+accumulate. The selection score multiplies this propensity by a value
+factor that accounts for how informative an open would be. The spread
+of the positive SAE's predictions for other recipients following an
+isolated open serves as a proxy for how well that open can distinguish
+among candidates. The weight on informativeness declines as fewer
+batches remain and reaches zero at the deadline, when there are no
+further selections to inform. Thompson sampling uses the resulting
+scores throughout the campaign.
 
 We compare the proposed model with SAE--TS on the XCampaign dataset
 and use ablations to examine how its feedback model and selection rule

@@ -1,16 +1,15 @@
 Active recipient selection aims to reach as many eventual openers as
-possible within an email campaign's sending budget. We propose a model
-that learns from both opens and unanswered sends to guide successive
-batches. Send records distinguish recipients who have yet to be
-contacted from those whose messages remain unopened. The model treats
-an unanswered send as provisional negative feedback until an open is
-recorded. Two shallow autoencoders learn which recipients tend to open
-the same historical campaigns and which tend to leave them unopened
-when contacted. During a new campaign, each network processes the
-current observations for its type of feedback. The model combines
-their predictions with recent engagement to estimate each remaining
-recipient's opening propensity. The selection score multiplies this
-propensity by a factor that reflects how informative an open would be
-about other recipients' responses. The weight on informativeness
-declines as fewer batches remain. A multi-armed bandit uses the
+possible within an email campaign's sending budget. We propose a
+multi-armed bandit (MAB) model that treats each recipient as an arm and
+uses two shallow autoencoders (SAEs) to interpret campaign feedback.
+The positive SAE learns patterns of opens from historical campaigns,
+and the negative SAE learns patterns of non-opens among contacted
+recipients. During a campaign, unanswered sends provide provisional
+negative feedback. The model combines both networks' predictions with
+a recency-weighted historical open rate to estimate opening propensity.
+The arm score multiplies this propensity by a value factor that
+combines a fixed reward for an open with its potential to inform later
+selections. We estimate informativeness from the spread of predictions
+for other recipients elicited by an isolated open. The weight on
+informativeness declines as fewer batches remain. The MAB uses the
 resulting scores to select each batch through Thompson sampling.
