@@ -1,6 +1,7 @@
 """Read verified full-model recordings without accessing the experiment folders."""
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -118,6 +119,18 @@ class Replay:
         return Factors(f.numpy(), pi.numpy(), u.numpy())
 
 
+def verified_prediction_error(meta: dict, array_names: list[str]) -> float:
+    """Return the measured score error, or infinity for an unverified recording."""
+    if meta["archive_match"]:
+        return 0.0
+    verification = meta.get("prediction_verification", {})
+    error = verification.get("max_abs_error", 0.0)
+    atol = verification.get("atol", 0.0)
+    if "replay_sample" in array_names and math.isfinite(atol) and 0 < error <= atol:
+        return error
+    return math.inf
+
+
 def load_replay(
     campaign: int, repetition: int, *, sender_id=1, version="full_model", output=OUTPUT
 ) -> Replay:
@@ -131,9 +144,8 @@ def load_replay(
             meta["campaign"],
             meta["repetition"],
         )
-        if (
-            identity != (sender_id, version, campaign, repetition)
-            or not meta["archive_match"]
+        if identity != (sender_id, version, campaign, repetition) or not math.isfinite(
+            verified_prediction_error(meta, archive.files)
         ):
             raise ValueError(f"Unexpected or unverified replay in {folder}")
         data = {k: archive[k] for k in archive.files if k != "metadata"}

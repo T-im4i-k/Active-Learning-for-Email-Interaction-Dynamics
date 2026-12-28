@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,7 +11,11 @@ import torch
 from joblib import Parallel, delayed, parallel_config
 
 from email_outreach.experiment_utils.experiment_constants import get_test_folder_path
-from email_outreach.interpretability.replay_data import OUTPUT, replay_folder
+from email_outreach.interpretability.replay_data import (
+    OUTPUT,
+    replay_folder,
+    verified_prediction_error,
+)
 from email_outreach.sae_based_mab.abstract_mab import iter_test_cases
 from email_outreach.sae_based_mab.config import (
     ContextualBanditMetrics,
@@ -91,6 +96,46 @@ class RecordedBandit(ContextualBanditWithAutoencoder):
         return score
 
 
+def verify_archive(
+    metrics: list[ContextualBanditMetrics],
+    archive: list[ContextualBanditMetrics],
+    run: Path,
+    prediction_atol: float,
+) -> tuple[np.ndarray, dict]:
+    if len(metrics) != len(archive):
+        raise RuntimeError(
+            f"Replay differs from {run}. Row count {len(metrics)} versus {len(archive)}."
+        )
+    for field in ("mailshot_id", "present_in_prediction", "opened", "stage"):
+        changed = sum(
+            getattr(actual, field) != getattr(expected, field)
+            for actual, expected in zip(metrics, archive)
+        )
+        if changed:
+            raise RuntimeError(
+                f"Replay differs from {run}. {field} differs in {changed} rows."
+            )
+
+    sample = np.fromiter((row.prediction for row in metrics), dtype=np.float64)
+    archived_sample = np.fromiter((row.prediction for row in archive), dtype=np.float64)
+    if not (np.isfinite(sample).all() and np.isfinite(archived_sample).all()):
+        raise RuntimeError(
+            f"Replay differs from {run}. Found non-finite sampled scores."
+        )
+    error = np.abs(sample - archived_sample)
+    max_error = float(error.max(initial=0))
+    changed = int(np.count_nonzero(error))
+    if max_error > prediction_atol:
+        raise RuntimeError(
+            f"Replay differs from {run}. {changed} sampled scores differ. "
+            f"Maximum absolute difference {max_error:.9g} exceeds "
+            f"--prediction-atol {prediction_atol:.9g}."
+        )
+    return archived_sample, dict(
+        atol=prediction_atol, max_abs_error=max_error, changed_rows=changed
+    )
+
+
 def export_replay(
     sender_id: int,
     version: str,
@@ -99,7 +144,11 @@ def export_replay(
     repetition: int,
     seed: int,
     output: Path,
+    *,
+    prediction_atol: float = 0.0,
 ) -> None:
+    if not math.isfinite(prediction_atol) or prediction_atol < 0:
+        raise ValueError("Prediction tolerance must be finite and nonnegative")
     root = get_test_folder_path(sender_id, RecordedBandit.MODEL_NAME, version)
     run = root / f"exp_{campaign}_{repetition}"
     config = ContextualBanditWithAutoencoderConfig.from_json_file(run)
@@ -131,10 +180,16 @@ def export_replay(
             raise ValueError(f"Incomplete recording: {destination}")
         with np.load(destination / "replay.npz") as data:
             saved = json.loads(data["metadata"].item())
-            if not saved["archive_match"] or any(
+            error = verified_prediction_error(saved, data.files)
+            if not math.isfinite(error) or any(
                 saved[key] != value for key, value in metadata.items()
             ):
                 raise ValueError(f"Incompatible existing recording: {destination}")
+            if error > prediction_atol:
+                raise ValueError(
+                    f"Existing recording {destination} has a sampled score difference "
+                    f"of {error:.9g}, which exceeds --prediction-atol {prediction_atol:.9g}."
+                )
         print(f"Already recorded {destination}", flush=True)
         return
     print(f"Recording {run.name} with seed {seed}", flush=True)
@@ -142,18 +197,21 @@ def export_replay(
         sender_id, config, split_size - campaign + 1, seed
     )
     metrics, arrays = model.record(test)
+    archived_sample, verification = verify_archive(
+        metrics, ContextualBanditMetrics.from_csv_gz(run), run, prediction_atol
+    )
+    exact_match = verification["max_abs_error"] == 0
+    if not exact_match:
+        arrays["replay_sample"] = arrays["sample"]
+        arrays["sample"] = archived_sample[arrays["recipient"]]
     metadata.update(
         mailshot_id=int(test.mailshot_ids[0]),
         population=test.num_users,
         delay_seed=test.seed,
         threads=torch.get_num_threads(),
-        archive_match=metrics == ContextualBanditMetrics.from_csv_gz(run),
+        archive_match=exact_match,
+        prediction_verification=verification,
     )
-    if not metadata["archive_match"]:
-        raise RuntimeError(
-            f"Replay differs from {run}. Check the original test split size, "
-            "worker thread count and numerical environment before retrying."
-        )
     destination.parent.mkdir(exist_ok=True, parents=True)
     # Publish only complete recordings. Concurrent repetitions must share
     # identical history columns, even when two workers finish together.
@@ -175,7 +233,12 @@ def export_replay(
         torch.save(model.negative_autoencoder.state_dict(), folder / "negative_sae.pt")
         np.savez(folder / "replay.npz", metadata=json.dumps(metadata), **arrays)
         folder.rename(destination)
-    print(f"Verified and saved {destination}", flush=True)
+    verification_details = (
+        ""
+        if exact_match
+        else f" (max sampled score difference {verification['max_abs_error']:.9g})"
+    )
+    print(f"Verified and saved {destination}{verification_details}", flush=True)
 
 
 def main():
@@ -202,6 +265,12 @@ def main():
         help="Torch threads per fit (match test worker)",
     )
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument(
+        "--prediction-atol",
+        type=float,
+        default=0.0,
+        help="Maximum absolute difference in sampled scores (default: exact match)",
+    )
     parser.add_argument("--n-jobs", "--n_jobs", type=int, default=2)
     parser.add_argument(
         "--all", action="store_true", help="All campaigns and ten repetitions"
@@ -218,6 +287,8 @@ def main():
         parser.error("Repetition indices start at zero")
     if args.threads < 1:
         parser.error("The thread count must be positive")
+    if not math.isfinite(args.prediction_atol) or args.prediction_atol < 0:
+        parser.error("--prediction-atol must be finite and nonnegative")
     cases = [
         (c, r, seed)
         for c, r, seed in iter_test_cases(args.split_size, max(args.repetitions) + 1)
@@ -227,7 +298,14 @@ def main():
     with parallel_config(backend="loky", inner_max_num_threads=args.threads):
         Parallel(n_jobs=min(args.n_jobs, len(cases)), verbose=10)(
             delayed(export_replay)(
-                args.sender_id, args.version, args.split_size, c, r, seed, args.output
+                args.sender_id,
+                args.version,
+                args.split_size,
+                c,
+                r,
+                seed,
+                args.output,
+                prediction_atol=args.prediction_atol,
             )
             for c, r, seed in cases
         )
