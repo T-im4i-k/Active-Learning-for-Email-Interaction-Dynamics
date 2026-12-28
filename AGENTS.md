@@ -196,8 +196,8 @@ Preserve the following distinctions when changing the experiment code.
    `floor(0.15m/24)` users, where *m* is the training population. Recall uses
    `ceil(τN)` positions for eligible audience *N*. Count eventual opens even
    if they arrive after the deadline.
-4. **Metrics.** `calculate_auc` integrates the recall step function over
-   the fraction contacted.
+4. **Metrics.** `calculate_auc` integrates the linearly interpolated recall
+   curve over the fraction contacted using the trapezoidal rule.
    It and `calculate_recall_precision_at_quantiles` filter on
    `present_in_prediction`, rank by descending `prediction - stage` and skip
    campaigns with zero openers. A sent fraction τ corresponds to quantile
