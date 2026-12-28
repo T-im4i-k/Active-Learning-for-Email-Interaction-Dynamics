@@ -65,12 +65,14 @@ toward recall. We report recall at budgets that cover adaptive
 selection and the final ranking, including the 25\%, 50\% and 75\%
 budgets used by \citet{zid2025active}. We also report the mean
 number of sends needed to reach fixed recall targets. We summarize
-recall across budgets by the area under the recall curve
-(Recall-AUC).
+recall across budgets using the trapezoidal approximation to the
+area under the recall curve (Recall-AUC).
 \begin{equation}
-  \mathrm{Recall\mbox{-}AUC} = \int_0^1 \mathrm{Recall}@K \,\mathrm{d}K .
+  \mathrm{Recall\mbox{-}AUC} = \int_0^1 \widetilde R(K) \,\mathrm{d}K .
   \label{eq:auc}
 \end{equation}
+
+Here $\widetilde R$ is the linearly interpolated recall curve.
 
 \subsection{Repeated evaluation}
 
