@@ -1,6 +1,7 @@
-"""Reproduce the manuscript's tables and figure with python paper/analyze_results.py.
+"""Compute the manuscript results and regenerate the recall figure.
 
-Run in the project environment with the four test versions installed locally.
+Run python paper/analyze_results.py in the project environment with the four
+test versions installed locally.
 The CSVs in paper/build contain aggregate measurements, never recipient records.
 """
 
@@ -123,8 +124,9 @@ def plot(curves, phase):
         }
     )
     fig, (left, right) = plt.subplots(1, 2, figsize=(7.1, 2.55), layout="constrained")
-    x = GRID / 10
-    base, full, feedback, scoring = curves * 100
+    shown = GRID <= 350
+    x = GRID[shown] / 10
+    base, full, feedback, scoring = curves[:, shown] * 100
     for ax in (left, right):
         ax.set(xlim=(0, 35), xlabel="Eligible audience contacted (%)")
         ax.set_axisbelow(True)
@@ -138,19 +140,25 @@ def plot(curves, phase):
     left.plot(x, full, color="#006962", lw=1.65, label="Full model")
     left.plot(x, base, color="#3e4b65", lw=1.4, ls="--", label="SAE–TS")
     left.legend(loc="lower right", frameon=False)
-    right.set(ylim=(-1, 8), ylabel="Recall difference (percentage points)")
-    right.set_title("(b)  Full model minus each ablation", loc="left", fontsize=9)
+    right.set(ylabel="Recall difference (percentage points)")
+    right.set_title("(b)  Recall relative to full model", loc="left", fontsize=9)
     right.axhline(0, color="#4d535a", lw=0.7)
     right.plot(
         x,
-        full - feedback,
+        feedback - full,
         color="#914700",
         ls="--",
         lw=1.4,
-        label="Minus feedback only",
+        label="Feedback only",
     )
-    right.plot(x, full - scoring, color="#33599c", lw=1.55, label="Minus scoring only")
-    right.legend(loc="upper right", frameon=False)
+    right.plot(
+        x,
+        scoring - full,
+        color="#33599c",
+        lw=1.55,
+        label="Scoring only",
+    )
+    right.legend(loc="lower right", frameon=False)
     fig.savefig(PAPER / "figures/recall.pdf", metadata={"CreationDate": None})
     plt.close(fig)
 

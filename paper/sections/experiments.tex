@@ -1,188 +1,101 @@
 \section{Experimental setup}
 \label{sec:experiments}
 
-We first compare the proposed policy with SAE--TS across sending
-budgets. We then examine how performance changes when only one of
-the two proposed mechanisms is retained. The distinction between
-these comparisons matters because the dual-channel model changes
-both the treatment of opens and the information available about
-unanswered sends.
+We evaluate whether the proposed model reaches more eventual
+openers than SAE--TS at the same sending budget. Two ablations
+examine the contributions of dual-channel feedback and revised
+recipient scoring.
 
-\subsection{Dataset and preprocessing}
+\subsection{Data and campaign replay}
 
-We use the XCampaign data released by \citet{zid2025active}. The
-records for the sender studied here cover 12 months and contain
-$14{,}908{,}085$ messages from 160 campaigns to $131{,}918$ distinct
-recipients. Approximately $9.1\%$ of messages have a recorded open.
-Each record identifies the campaign and recipient, indicates whether
-the message was opened and, when available, gives the delay between
-sending and opening. The model uses neither message content nor
-recipient attributes.
+We use the same XCampaign data and preprocessing as
+\citet{zid2025active}. The dataset records about 14.9 million sends
+from one sender, of which 9.1\% have a recorded open. After
+preprocessing, we use the first 144 campaigns for initial training,
+the next five for validation and the final ten for testing.
 
-We exclude campaigns with fewer than 100 message records and keep
-one record per campaign--recipient pair. This leaves 159 campaigns
-and $14{,}907{,}991$ records before filtering recipients. Of the
-$1{,}354{,}549$ recorded opens, 174 lack a delay. All occur in the
-initial training period and contribute to the historical open matrix.
+We fit each candidate once on the initial training history.
+For each test campaign, we refit on all preceding campaigns with
+the selected hyperparameters. The eligible audience comprises
+recipients who opened at least one message in that history and
+were contacted in the campaign being replayed. This restriction
+provides a recorded outcome for each eligible recipient.
 
-We order the campaigns chronologically, use the first 144 for initial training,
-reserve the next five for validation and hold out the last ten for
-testing. At each fit, the historical population consists of recipients
-with at least one recorded open in the training history. The eligible
-audience for a held-out campaign is the intersection of this population
-with the recipients to whom that campaign was actually sent. This
-restriction makes an observed outcome available for every candidate.
+We follow the SAE--TS replay protocol \citep{zid2025active}. The
+policy sends $b=24$ adaptive batches at two-hour intervals over
+48 hours, then ranks the remaining audience. Each batch contains
+$\lfloor 0.15m/b\rfloor$ recipients, where $m$ is the number of
+recipients with a prior open.
 
-\subsection{Campaign simulation and evaluation protocol}
-
-During model selection, each candidate configuration is fitted once
-on the initial history and evaluated on the five validation campaigns.
-The state of the active campaign is reset between campaigns. For
-testing, the training window expands. The first test campaign has
-149 preceding campaigns, including the validation period. Before
-each subsequent test campaign, we refit on all preceding campaigns
-and reconstruct the eligible population using only that history.
-The selected hyperparameters remain fixed throughout testing.
-
-\paragraph{Batch size and deadline.}
-Following \citet{zid2025active}, we schedule $b=24$ adaptive batches
-at two-hour intervals over $T=48$ hours. Each batch contains
-\begin{equation}
-  k=\left\lfloor\frac{0.15m}{b}\right\rfloor
-  \label{eq:batch}
-\end{equation}
-recipients. Batch size depends on the historical population $m$,
-whereas we measure recall at fractions of the eligible audience
-$N$ for the current campaign. For example, the first test
-campaign has $m=130{,}802$ and $N=100{,}340$, giving 817 recipients
-per batch. The adaptive phase covers $19{,}608$ recipients, or
-$19.54\%$ of that audience. Across the ten test campaigns, the
-corresponding fraction ranges from $19.54\%$ to $19.63\%$.
-
-\paragraph{Response delays.}
-The historical outcome determines whether a recipient eventually
-opens the message in the simulation. The time at which this response
-becomes observable is stochastic. For an open with recorded delay
-$\delta_j$ in minutes, the simulator draws an exponential waiting
-time with mean $|\delta_j|$. A zero delay gives an immediate open,
-and a missing delay gives an infinite waiting time. The clock for
-each recipient starts at the simulated send time. Each update checks
-all earlier batches, so an outstanding send can change status at any
-subsequent decision. Only the simulator has access to the recorded
-delay.
-
-\paragraph{Repeated evaluation.}
-We use the results produced by the original SAE--TS implementation
-as the baseline. For every policy, we average all ten repetitions
-within each test campaign and give the ten campaign means equal
-weight. We verified that the eligibility indicators, opening outcomes
-and batch sizes agree across policies and repetitions.
-
-The original implementation resets the random seed during training,
-and some SAE--TS repetitions yield identical rankings. We therefore
-use the campaign as the unit of comparison. To describe uncertainty
-in the mean difference between policies, we resample the ten paired
-campaign differences with replacement and
-report the 2.5th and 97.5th percentiles of $100{,}000$ bootstrap
-estimates. These intervals describe sensitivity to the mix of test
-campaigns. The campaigns share a sender and overlapping histories,
-which limits inference beyond this sequence.
+We use the baseline implementation's delay model. The magnitude
+of a recorded delay supplies the mean of an exponential waiting
+time measured from the simulated send. Messages with no recorded
+delay remain unopened during replay. At each decision the policy
+receives the opens that have arrived from all previous batches.
 
 \subsection{Compared methods}
 \label{sec:comparisons}
 
-The primary comparison is between the full model in
-Section~\ref{sec:model} and the SAE--TS policy in
-Section~\ref{sec:baseline}. They share the audience definition,
-sending schedule and sampling rule. The proposed model includes both
-feedback channels, recency weighting, variance-based influence and
-the factored selection score in every candidate configuration.
-Component substitutions are confined to the ablation study.
+We compare the full model (Section~\ref{sec:model}) with the
+original SAE--TS implementation (Section~\ref{sec:baseline}).
+Both use the same eligibility rule, sending schedule and Thompson
+sampling procedure. The two ablations replace one component of
+the full model with its SAE--TS counterpart.
 
-The \emph{feedback-only} policy uses Eq.~\eqref{eq:feedback} in
-place of the average over isolated openers in Eq.~\eqref{eq:baseline}.
-It retains the unweighted historical rate, mean influence and
-$a=0.1$. The \emph{scoring-only} policy uses the complete scoring
-rule of Section~\ref{sec:scoring}, with the original single-opener
-average in Eq.~\eqref{eq:mean-f} as its campaign score. Thus the
-two ablations evaluate the dual-channel representation and the
-revised scoring rule as groups of changes.
-
-\input{tables/search}
+The \emph{feedback-only} policy uses the dual-channel campaign
+score in Eq.~\eqref{eq:feedback} with the original recipient
+scoring rule in Eq.~\eqref{eq:baseline}, retaining the unweighted
+open rate, mean influence and $a=0.1$. The \emph{scoring-only}
+policy uses the revised scoring rule (Section~\ref{sec:scoring})
+with the original campaign score in Eq.~\eqref{eq:mean-f}, which
+averages predictions from individual opens. The full model and
+both ablations use the denoising objective in
+Section~\ref{sec:feedback}. SAE--TS uses its original training
+procedure.
 
 \subsection{Evaluation metrics}
 \label{sec:metrics}
 
-For each simulated campaign we concatenate the adaptive batches in
-the order sent, sorting recipients within each batch by decreasing
-sampled value. The final ranking of the remaining audience completes
-the order. Let $j_\ell$ be the recipient at position $\ell$ and $Y_j$
-indicate whether recipient $j$ eventually opens the campaign message
-when contacted. Then $P=\sum_{j\in\mathcal C}Y_j$ is the number of
-eventual openers in the eligible audience. For $P>0$, recall at sending
-fraction $\tau\in[0,1]$ is
+We evaluate recall over the send order, ranking recipients within
+each batch by sampled score and appending the final ranking.
+Recall@$K$ counts the share of eventual openers among the first
+$\lceil KN\rceil$ contacts, where $K$ is the fraction of the
+eligible audience of size $N$. Opens after the deadline count
+toward recall. We report recall at budgets that cover adaptive
+selection and the final ranking, including the 25\%, 50\% and 75\%
+budgets used by \citet{zid2025active}. We also report the mean
+number of sends needed to reach fixed recall targets. We summarize
+recall across budgets by the area under the recall curve
+(Recall-AUC).
 \begin{equation}
-  R(\tau)=\frac{1}{P}
-       \sum_{\ell=1}^{\lceil \tau N\rceil}Y_{j_\ell}.
-  \label{eq:recall}
-\end{equation}
-This measure counts eventual openers reached by the first
-$\lceil\tau N\rceil$ sends, including those whose opens occur after
-the selection deadline. In particular, recall at a small budget and
-the number of opens already visible to the policy at that budget
-answer different questions.
-
-We summarize performance across budgets by the area under the
-recall curve (Recall-AUC). With $R(0)=0$, trapezoidal integration
-at successive recipient positions gives
-\begin{equation}
-  \mathrm{Recall\mbox{-}AUC}
-    =\frac{1}{N}\left[\sum_{\ell=1}^{N}R(\ell/N)
-                      -\frac{R(1)}{2}\right].
+  \mathrm{Recall\mbox{-}AUC} = \int_0^1 \mathrm{Recall}@K \,\mathrm{d}K .
   \label{eq:auc}
 \end{equation}
-Moving an opener earlier increases the area by raising recall at
-every intervening position. We also examine recall at $5\%$ and
-$15\%$, which fall within adaptive selection, and at $25\%$ and
-$35\%$, which include part of the final ranking. The $25\%$, $50\%$
-and $75\%$ operating points allow comparison with those reported by
-\citet{zid2025active}.
 
-We also measure the number of sends needed to reach a target recall
-$q$. For each replay we count the sends up to and including
-the opener that brings the cumulative count to $\lceil qP\rceil$. We average these counts in the same order as recall,
-first within campaigns and then across campaigns. This gives the
-mean budget required for individual campaigns to reach the target.
+\subsection{Repeated evaluation}
 
-\subsection{Hyperparameter selection and implementation}
+We verified that all policies were evaluated on the same eligible
+audiences, opening outcomes and batch sizes. We average the ten
+replays within each test campaign and then give each campaign equal
+weight. The original SAE--TS implementation resets the random seed
+during training, which produces identical rankings in some
+repetitions. We use campaigns as the units of comparison and
+report 95\% percentile bootstrap intervals from $100{,}000$
+resamples of the paired campaign differences. These intervals
+describe sensitivity to the mix of test campaigns, which share a
+sender and overlapping histories.
+
+\subsection{Hyperparameter selection}
 \label{sec:tuning}
 
-We tune the full model and each ablation separately using the
-applicable parameters in Table~\ref{tab:search}. We sample
-128 combinations without replacement per search (seed 42).
-The selection criterion is mean validation Recall-AUC, weighting
-each campaign by its eligible audience size. All candidates use the
-same validation split and simulated response delays. Each fit runs
-for the specified number of epochs during both model selection
-and testing.
-
-In the dual-channel policies both networks share optimizer settings,
-masking probability and bottleneck dimension. We use AdamW
-\citep{loshchilov2019adamw} with mini-batches of 16 campaigns and multiply the learning rate by $0.97$ after each epoch.
-The positive channel assigns weight $w_+=100$ to opens. The negative
-channel has a separate weight $w_-$ for sent messages without a
-recorded open. The concentration in Eq.~\eqref{eq:sampling} is
-$G=10^4$. The search varies the initial weight $\beta_0$ while
-keeping the linear dependence on campaign progress fixed.
-
-The SAE--TS reproduction uses $a=0.1$,
-$d=16$, 30 epochs, an initial learning rate of $0.01$, weight decay
-of $10^{-4}$ and no hidden dropout. The reference implementation
-uses a fixed mask with retention probability $0.98$ and reconstructs
-the masked input. It zeroes the diagonal before averaging influence
-over all $m$ entries, giving $(m-1)p^{(0)}_j/m$ in the notation of
-Eq.~\eqref{eq:mean-p}. The three searches use the denoising
-objective in Section~\ref{sec:feedback} and exclude the diagonal from
-influence statistics. The comparison with SAE--TS therefore
-evaluates the complete fitted policies, including differences in
-training.
+We tune the full model and each ablation separately, evaluating
+128 sampled configurations per policy on the same validation
+campaigns and simulated delays. We select the configuration with
+the highest audience-weighted validation Recall-AUC. The selected
+full model uses a negative-channel weight of $\rho=0.3$ and a
+logit scale of $\gamma=0.7$. Its historical rate uses a half-life
+of one tenth of the training span ($h=0.1$). The campaign evidence
+and informativeness schedules use $\kappa=0.005$ and $\beta_0=0.1$,
+respectively.
+Feedback alone also selects $\rho=0.3$, and scoring alone
+selects the same half-life as the full model.

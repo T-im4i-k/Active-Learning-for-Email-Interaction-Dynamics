@@ -7,24 +7,18 @@
 
 The full model achieved the highest Recall-AUC in each of the ten
 test campaigns. Mean Recall-AUC increased from 0.8914 for SAE--TS
-to 0.9155 for the full model (Table~\ref{tab:performance}).
-The standard deviation across campaigns was 0.0111 for SAE--TS and
-0.0108 for the full model. The paired improvement ranged from
-0.0160 to 0.0389, with a mean of 0.0241 and a 95\% bootstrap
-interval of $[0.0206,0.0282]$
-(Table~\ref{tab:campaigns}).
-
-\input{tables/campaigns}
+to 0.9155 for the full model (Table~\ref{tab:performance}). The
+paired gain ranged from 0.0160 to 0.0389, with a mean of 0.0241
+and a 95\% bootstrap interval of $[0.0206,0.0282]$.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/recall.pdf}
 \caption{Mean recall over the first 35\% of the eligible audience.
-Panel (a) compares the full policy with SAE--TS. Panel (b) shows
-the change in recall when moving from each ablation to the full
-policy. Positive values favor the full policy. The vertical band
-spans the end of adaptive selection across the ten campaigns
-(19.54--19.63\% of the audience).}
+Panel (a) compares the full model with SAE--TS. Panel (b) shows
+the recall of each ablation minus that of the full model, in
+percentage points. The band marks the end of adaptive selection
+across the ten campaigns.}
 \label{fig:recall}
 \end{figure*}
 
@@ -76,15 +70,12 @@ substantial difference in the budget required for a fixed recall.
 \subsection{Ablation study}
 \label{sec:ablation}
 
-The ordering of the two ablations changed as the campaign
-progressed (Fig.~\ref{fig:recall}b). At a 5\%
-budget, scoring alone achieved the highest mean recall, exceeding
-the full model by 0.28 percentage points and ranking ahead of it
-in eight campaigns. At the same budget the full model exceeded
-the feedback-only policy by 5.02 points. The advantage of revised
-scoring was already evident in the first batch, before the sender
-could observe any campaign response. Both policies with revised
-scoring reached about 14.3\% of eventual openers in that batch.
+At a 5\% budget, removing revised scoring cost 5.02 percentage
+points of mean recall (Fig.~\ref{fig:recall}b). Removing
+dual-channel feedback increased mean recall by 0.28 points and
+improved recall in eight campaigns. Both policies with revised
+scoring reached about 14.3\% of eventual openers in the first
+batch, before any campaign responses were available.
 
 Between the 5\% budget and the end of adaptive selection, the
 full model reached an additional 38.17\% of all eventual openers.
