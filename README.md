@@ -16,7 +16,7 @@ campaign, the policy uses early opens to update other recipients' scores and
 selects batches with Thompson sampling. It needs no message text or recipient
 attributes.
 
-[Our draft, *Leveraging implicit negative feedback for active recipient selection in email outreach*](paper/main.tex),
+[Our draft, *Learning from Opens and Non-Opens for Active Email Recipient Selection*](paper/main.tex),
 asks how much the sender can learn from **unanswered sends**. Imagine two
 campaigns with the same openers so far. In one, a group that usually responds
 together has already received the message and nobody in it has opened. In the
@@ -336,11 +336,18 @@ python -m email_outreach.interpretability.export_replay --campaigns 1 4 --repeti
 
 The exporter refits both networks once per requested replay using the
 archived configuration, expanding history and original test seeds. It saves
-a recording only when every recipient's outcome, eligibility, send stage and
-sampled value match the archived test CSV. The experiment folders remain
-unchanged. The full export takes about 8 GB. Rerun the same command after
-an interruption to resume. The earlier feedback-only files lack checkpoints
-and live in a separate directory.
+a recording only when the campaign, recipient outcomes, eligibility and send
+stages match the archived test CSV exactly. Sampled scores must also match
+exactly by default. Use `--prediction-atol` to allow a measured absolute
+score difference, for example `--prediction-atol 2e-7`. The loader exposes
+archived values as `sample` for ranking and, when scores drift, the refitted
+values as `replay_sample`. The metadata records the tolerance, maximum error
+and number of changed scores. The fit, logits and model scores describe the
+refitted replay.
+
+The experiment folders remain unchanged. The full export takes about 8 GB.
+Rerun the same command after an interruption to resume. The earlier
+feedback-only files lack checkpoints and live in a separate directory.
 
 The defaults are sender 1, version `full_model`, a test split size of ten,
 two workers and four Torch threads per worker. On a smaller machine, set
