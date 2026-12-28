@@ -103,7 +103,7 @@ paper/
 ├── main.tex, references.bib      Manuscript entry point and bibliography
 ├── sections/                     Motivation, baseline, model, protocol and results
 ├── figures/fig_pipeline.tex      Model diagram (mock/ holds layout examples)
-└── tables/search.tex             Full-model hyperparameter search space
+└── tables/performance.tex        Test performance by policy and budget
 literature/sae-mab-ts.pdf         Reference paper describing SAE–TS and XCampaign
 pyproject.toml                    Package dependencies and CLI entry points
 requirements.txt                  Pinned environment, including notebook dependencies

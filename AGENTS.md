@@ -26,7 +26,7 @@ paper/
 ├── main.tex, references.bib      Manuscript entry point and citations
 ├── sections/                     background.tex, model.tex, experiments.tex, results.tex
 ├── figures/fig_pipeline.tex      TikZ model diagram
-└── tables/search.tex             Full-model candidate values
+└── tables/performance.tex        Test performance by policy and budget
 literature/sae-mab-ts.pdf         Original paper
 pyproject.toml, requirements.txt  Package metadata, scripts and environment pins
 Makefile, run_experiments.sh      Development tools and experiment wrapper
@@ -138,7 +138,7 @@ calculations batched to avoid storing a full recipient-by-recipient matrix.
 - For a new hyperparameter, check the config dataclass, its explicit `to_dict`,
   the consuming factory or model method and the relevant JSON grids. Each
   `param_grid` value is a list. A nested dictionary is one complete choice.
-  Keep [tables/search.tex](paper/tables/search.tex) aligned with the full grid.
+  The search templates record the candidate values.
 
 ## Run search and test from the repository root
 
@@ -196,7 +196,8 @@ Preserve the following distinctions when changing the experiment code.
    `floor(0.15m/24)` users, where *m* is the training population. Recall uses
    `ceil(τN)` positions for eligible audience *N*. Count eventual opens even
    if they arrive after the deadline.
-4. **Metrics.** `calculate_auc` integrates recall over the fraction contacted.
+4. **Metrics.** `calculate_auc` integrates the recall step function over
+   the fraction contacted.
    It and `calculate_recall_precision_at_quantiles` filter on
    `present_in_prediction`, rank by descending `prediction - stage` and skip
    campaigns with zero openers. A sent fraction τ corresponds to quantile
